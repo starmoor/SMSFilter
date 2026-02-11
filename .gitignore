@@ -1,0 +1,6 @@
+.DS_Store
+.theos/
+packages/
+*.deb
+deploy.sh
+.legacy_backup/

@@ -1,0 +1,13 @@
+Package: com.starmoor.smsfilter.roothide
+Name: SMSFilter (roothide)
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Depends: mobilesubstrate | ellekit, preferenceloader
+Conflicts: com.nx.smsfilter
+Replaces: com.nx.smsfilter
+Description: Silent keyword-based SMS notification filter with intercept log viewer for iOS SpringBoard
+Maintainer: starmoor
+Author: starmoor
+Section: Tweaks
+Depiction: https://repo.rusti.cc/
+SileoDepiction: https://repo.rusti.cc/ios/depiction/com.starmoor.smsfilter/depiction.json

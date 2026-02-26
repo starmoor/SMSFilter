@@ -1,50 +1,102 @@
-#import "NXSMSFConfig.h"
+#import "STOConfig.h"
 #import <os/lock.h>
 
-NSString *const kNXSMSFPrefsDomain   = @"com.nx.smsfilter";
-NSString *const kNXSMSFLogsDomain    = @"com.nx.smsfilter.logs";
-NSString *const kNXSMSFUnknownSender = @"未知发件人";
+NSString *const kSTOPrefsDomain   = @"com.sotto.prefs";
+NSString *const kSTOLogsDomain    = @"com.sotto.logs";
+NSString *const kSTOUnknownSender = @"未知发件人";
 
-NSString *const kNXSMSFPrefsChangedNotification = @"com.nx.smsfilter/prefsChanged";
-NSString *const kNXSMSFLogsChangedNotification  = @"com.nx.smsfilter/logsChanged";
-NSString *const kNXSMSFSelfTestNotification     = @"com.nx.smsfilter/runSelfTest";
+NSString *const kSTOPrefsChangedNotification = @"com.sotto/prefsChanged";
+NSString *const kSTOLogsChangedNotification  = @"com.sotto/logsChanged";
+NSString *const kSTOSelfTestNotification     = @"com.sotto/runSelfTest";
 
-static NSInteger const kDefaultMaxLogCount      = 200;
-static NSInteger const kMinMaxLogCount          = 20;
-static NSInteger const kMaxMaxLogCount          = 1000;
+NSUInteger const kSTOMaxLogCount = 200;
+
 static NSUInteger const kPersistentDedupWindow  = 30;
 static NSTimeInterval const kMemoryDedupSeconds = 5.0;
 static NSTimeInterval const kMemoryDedupTTL     = 30.0;
 
+// Pre-rename storage domains; migrated once, then removed.
+static NSString *const kLegacyPrefsDomain = @"com.nx.smsfilter";
+static NSString *const kLegacyLogsDomain  = @"com.nx.smsfilter.logs";
+
 #pragma mark - Helpers
 
-static inline NSString *NXSafeString(id value, NSString *fallback) {
+@interface STOConfig ()
++ (NSArray<NSString *> *)splitKeywordsFromText:(NSString *)text;
++ (NSArray<NSString *> *)sanitizedKeywords:(NSArray *)rawList;
+@end
+
+static inline NSString *STOSafeString(id value, NSString *fallback) {
     return [value isKindOfClass:[NSString class]] ? (NSString *)value : fallback;
 }
 
-static inline id NXPrefsCopyValue(NSString *domain, CFStringRef key) {
+static inline id STOPrefsCopyValue(NSString *domain, CFStringRef key) {
     return CFBridgingRelease(CFPreferencesCopyAppValue(key, (__bridge CFStringRef)domain));
 }
 
-static inline void NXPrefsSetValue(NSString *domain, CFStringRef key, id value) {
+static inline void STOPrefsSetValue(NSString *domain, CFStringRef key, id value) {
     CFPreferencesSetAppValue(key, (__bridge CFPropertyListRef)value, (__bridge CFStringRef)domain);
 }
 
-static inline void NXPrefsSync(NSString *domain) {
+static inline void STOPrefsSync(NSString *domain) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)domain);
 }
 
-#pragma mark - NXSMSFLogEntry
+static void STOPrefsRemoveDomain(NSString *domain) {
+    CFStringRef cfDomain = (__bridge CFStringRef)domain;
+    CFArrayRef keys = CFPreferencesCopyKeyList(cfDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    if (!keys) return;
+    CFPreferencesSetMultiple(NULL, keys, cfDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    CFRelease(keys);
+    CFPreferencesAppSynchronize(cfDomain);
+}
 
-@implementation NXSMSFLogEntry
+// Copies data from the pre-rename domains (including the legacy capitalized keys)
+// into the current ones, unless the current domain already has data, then drops the old domain.
+static void STOMigrateLegacyDomains(void) {
+    STOPrefsSync(kLegacyPrefsDomain);
+    id enabled  = STOPrefsCopyValue(kLegacyPrefsDomain, CFSTR("enabled"))
+               ?: STOPrefsCopyValue(kLegacyPrefsDomain, CFSTR("Enabled"));
+    id keywords = STOPrefsCopyValue(kLegacyPrefsDomain, CFSTR("keywords"));
+    if (![keywords isKindOfClass:[NSArray class]]) {
+        id legacy = STOPrefsCopyValue(kLegacyPrefsDomain, CFSTR("Keywords"));
+        keywords = [legacy isKindOfClass:[NSString class]] ? [STOConfig splitKeywordsFromText:legacy] : nil;
+    }
+    if (enabled || keywords) {
+        STOPrefsSync(kSTOPrefsDomain);
+        if (!STOPrefsCopyValue(kSTOPrefsDomain, CFSTR("keywords"))) {
+            if ([enabled respondsToSelector:@selector(boolValue)]) {
+                STOPrefsSetValue(kSTOPrefsDomain, CFSTR("enabled"), @([enabled boolValue]));
+            }
+            STOPrefsSetValue(kSTOPrefsDomain, CFSTR("keywords"), [STOConfig sanitizedKeywords:keywords ?: @[]]);
+            STOPrefsSync(kSTOPrefsDomain);
+        }
+        STOPrefsRemoveDomain(kLegacyPrefsDomain);
+    }
+
+    STOPrefsSync(kLegacyLogsDomain);
+    id entries = STOPrefsCopyValue(kLegacyLogsDomain, CFSTR("entries"));
+    if (entries) {
+        STOPrefsSync(kSTOLogsDomain);
+        if ([entries isKindOfClass:[NSArray class]] && !STOPrefsCopyValue(kSTOLogsDomain, CFSTR("entries"))) {
+            STOPrefsSetValue(kSTOLogsDomain, CFSTR("entries"), entries);
+            STOPrefsSync(kSTOLogsDomain);
+        }
+        STOPrefsRemoveDomain(kLegacyLogsDomain);
+    }
+}
+
+#pragma mark - STOLogEntry
+
+@implementation STOLogEntry
 
 - (NSDictionary<NSString *, id> *)toDictionary {
     NSMutableDictionary<NSString *, id> *dict = [NSMutableDictionary dictionaryWithCapacity:7];
-    dict[@"id"] = self.entryID ?: [[NSUUID UUID] UUIDString];
+    dict[@"id"] = self.entryID;
     dict[@"timestamp"] = @(self.timestamp);
-    dict[@"sender"] = self.sender.length > 0 ? self.sender : kNXSMSFUnknownSender;
-    dict[@"body"] = self.body ?: @"";
-    dict[@"matchedKeyword"] = self.matchedKeyword ?: @"";
+    dict[@"sender"] = self.sender;
+    dict[@"body"] = self.body;
+    dict[@"matchedKeyword"] = self.matchedKeyword;
     if (self.bulletinID.length > 0) dict[@"bulletinID"] = self.bulletinID;
     if (self.threadID.length > 0)   dict[@"threadID"] = self.threadID;
     return [dict copy];
@@ -53,35 +105,35 @@ static inline void NXPrefsSync(NSString *domain) {
 + (nullable instancetype)fromDictionary:(NSDictionary *)dict {
     if (![dict isKindOfClass:[NSDictionary class]]) return nil;
 
-    NXSMSFLogEntry *entry = [[NXSMSFLogEntry alloc] init];
-    entry.entryID        = NXSafeString(dict[@"id"], [[NSUUID UUID] UUIDString]);
-    entry.bulletinID     = NXSafeString(dict[@"bulletinID"], nil);
+    NSString *sender = STOSafeString(dict[@"sender"], nil);
+    STOLogEntry *entry = [[STOLogEntry alloc] init];
+    entry.entryID        = STOSafeString(dict[@"id"], [[NSUUID UUID] UUIDString]);
+    entry.bulletinID     = STOSafeString(dict[@"bulletinID"], nil);
     entry.timestamp      = [dict[@"timestamp"] respondsToSelector:@selector(doubleValue)] ? [dict[@"timestamp"] doubleValue] : 0;
-    entry.sender         = NXSafeString(dict[@"sender"], kNXSMSFUnknownSender);
-    entry.body           = NXSafeString(dict[@"body"], @"");
-    entry.matchedKeyword = NXSafeString(dict[@"matchedKeyword"], @"");
-    entry.threadID       = NXSafeString(dict[@"threadID"], nil);
+    entry.sender         = sender.length > 0 ? sender : kSTOUnknownSender;
+    entry.body           = STOSafeString(dict[@"body"], @"");
+    entry.matchedKeyword = STOSafeString(dict[@"matchedKeyword"], @"");
+    entry.threadID       = STOSafeString(dict[@"threadID"], nil);
     return entry;
 }
 
 @end
 
-#pragma mark - NXSMSFConfig
+#pragma mark - STOConfig
 
-@implementation NXSMSFConfig {
+@implementation STOConfig {
     os_unfair_lock _lock;
     BOOL _enabled;
     NSArray<NSString *> *_keywords;
-    NSInteger _maxLogCount;
     dispatch_queue_t _logQueue;
     NSMutableDictionary<NSString *, NSNumber *> *_recentDedup;
 }
 
 + (instancetype)shared {
-    static NXSMSFConfig *instance = nil;
+    static STOConfig *instance = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        instance = [[NXSMSFConfig alloc] init];
+        instance = [[STOConfig alloc] init];
     });
     return instance;
 }
@@ -92,9 +144,9 @@ static inline void NXPrefsSync(NSString *domain) {
         _lock = OS_UNFAIR_LOCK_INIT;
         _enabled = YES;
         _keywords = @[];
-        _maxLogCount = kDefaultMaxLogCount;
-        _logQueue = dispatch_queue_create("com.nx.smsfilter.logQueue", DISPATCH_QUEUE_SERIAL);
+        _logQueue = dispatch_queue_create("com.sotto.logQueue", DISPATCH_QUEUE_SERIAL);
         _recentDedup = [NSMutableDictionary dictionary];
+        STOMigrateLegacyDomains();
         [self reloadConfig];
     }
     return self;
@@ -165,39 +217,17 @@ static inline void NXPrefsSync(NSString *domain) {
 #pragma mark - Config Persistence
 
 - (void)reloadConfig {
-    NXPrefsSync(kNXSMSFPrefsDomain);
+    STOPrefsSync(kSTOPrefsDomain);
 
-    BOOL enabled = YES;
-    id enVal = NXPrefsCopyValue(kNXSMSFPrefsDomain, CFSTR("enabled"))
-            ?: NXPrefsCopyValue(kNXSMSFPrefsDomain, CFSTR("Enabled"));
-    if ([enVal respondsToSelector:@selector(boolValue)]) {
-        enabled = [enVal boolValue];
-    }
+    id enVal = STOPrefsCopyValue(kSTOPrefsDomain, CFSTR("enabled"));
+    BOOL enabled = [enVal respondsToSelector:@selector(boolValue)] ? [enVal boolValue] : YES;
 
-    NSArray<NSString *> *keywords = @[];
-    id kwVal = NXPrefsCopyValue(kNXSMSFPrefsDomain, CFSTR("keywords"));
-    if ([kwVal isKindOfClass:[NSArray class]]) {
-        keywords = [NXSMSFConfig sanitizedKeywords:kwVal];
-    } else {
-        id legacy = NXPrefsCopyValue(kNXSMSFPrefsDomain, CFSTR("Keywords"));
-        if ([legacy isKindOfClass:[NSString class]]) {
-            keywords = [NXSMSFConfig sanitizedKeywords:[NXSMSFConfig splitKeywordsFromText:legacy]];
-        }
-    }
-
-    NSInteger maxLogCount = kDefaultMaxLogCount;
-    id maxVal = NXPrefsCopyValue(kNXSMSFPrefsDomain, CFSTR("maxLogCount"));
-    if ([maxVal respondsToSelector:@selector(integerValue)]) {
-        NSInteger parsed = [maxVal integerValue];
-        if (parsed >= kMinMaxLogCount && parsed <= kMaxMaxLogCount) {
-            maxLogCount = parsed;
-        }
-    }
+    id kwVal = STOPrefsCopyValue(kSTOPrefsDomain, CFSTR("keywords"));
+    NSArray<NSString *> *keywords = [kwVal isKindOfClass:[NSArray class]] ? [STOConfig sanitizedKeywords:kwVal] : @[];
 
     os_unfair_lock_lock(&_lock);
     _enabled = enabled;
     _keywords = keywords;
-    _maxLogCount = maxLogCount;
     os_unfair_lock_unlock(&_lock);
 }
 
@@ -206,16 +236,14 @@ static inline void NXPrefsSync(NSString *domain) {
     BOOL changed = mutation();
     BOOL enabled = _enabled;
     NSArray<NSString *> *keywords = _keywords;
-    NSInteger maxLogCount = _maxLogCount;
     os_unfair_lock_unlock(&_lock);
 
     if (!changed) return;
 
-    NXPrefsSetValue(kNXSMSFPrefsDomain, CFSTR("enabled"), @(enabled));
-    NXPrefsSetValue(kNXSMSFPrefsDomain, CFSTR("keywords"), keywords ?: @[]);
-    NXPrefsSetValue(kNXSMSFPrefsDomain, CFSTR("maxLogCount"), @(maxLogCount));
-    NXPrefsSync(kNXSMSFPrefsDomain);
-    [NXSMSFConfig postDarwinNotification:kNXSMSFPrefsChangedNotification];
+    STOPrefsSetValue(kSTOPrefsDomain, CFSTR("enabled"), @(enabled));
+    STOPrefsSetValue(kSTOPrefsDomain, CFSTR("keywords"), keywords ?: @[]);
+    STOPrefsSync(kSTOPrefsDomain);
+    [STOConfig postDarwinNotification:kSTOPrefsChangedNotification];
 }
 
 #pragma mark - Config Accessors & Mutations
@@ -234,13 +262,6 @@ static inline void NXPrefsSync(NSString *domain) {
     return val;
 }
 
-- (NSInteger)maxLogCount {
-    os_unfair_lock_lock(&_lock);
-    NSInteger val = _maxLogCount;
-    os_unfair_lock_unlock(&_lock);
-    return val;
-}
-
 - (void)setEnabled:(BOOL)enabled {
     [self mutateConfig:^BOOL {
         self->_enabled = enabled;
@@ -248,16 +269,8 @@ static inline void NXPrefsSync(NSString *domain) {
     }];
 }
 
-- (void)setKeywords:(NSArray<NSString *> *)keywords {
-    NSArray<NSString *> *clean = [NXSMSFConfig sanitizedKeywords:keywords ?: @[]];
-    [self mutateConfig:^BOOL {
-        self->_keywords = clean;
-        return YES;
-    }];
-}
-
 - (BOOL)addKeyword:(NSString *)keyword {
-    NSString *trimmed = [NXSMSFConfig trimmedKeyword:keyword];
+    NSString *trimmed = [STOConfig trimmedKeyword:keyword];
     if (trimmed.length == 0) return NO;
 
     __block BOOL added = NO;
@@ -277,7 +290,7 @@ static inline void NXPrefsSync(NSString *domain) {
 }
 
 - (NSInteger)addKeywordsFromText:(NSString *)multilineText {
-    NSArray<NSString *> *parts = [NXSMSFConfig splitKeywordsFromText:multilineText];
+    NSArray<NSString *> *parts = [STOConfig splitKeywordsFromText:multilineText];
     if (parts.count == 0) return 0;
 
     __block NSInteger added = 0;
@@ -288,7 +301,7 @@ static inline void NXPrefsSync(NSString *domain) {
             [seen addObject:[existing lowercaseString]];
         }
         for (NSString *part in parts) {
-            NSString *kw = [NXSMSFConfig trimmedKeyword:part];
+            NSString *kw = [STOConfig trimmedKeyword:part];
             if (kw.length == 0) continue;
             NSString *lower = [kw lowercaseString];
             if ([seen containsObject:lower]) continue;
@@ -315,14 +328,14 @@ static inline void NXPrefsSync(NSString *domain) {
 }
 
 - (void)replaceKeywordAtIndex:(NSUInteger)index withKeyword:(NSString *)keyword {
-    NSString *trimmed = [NXSMSFConfig trimmedKeyword:keyword];
+    NSString *trimmed = [STOConfig trimmedKeyword:keyword];
     if (trimmed.length == 0) return;
 
     [self mutateConfig:^BOOL {
         if (index >= self->_keywords.count) return NO;
         NSMutableArray<NSString *> *updated = [self->_keywords mutableCopy];
         updated[index] = trimmed;
-        self->_keywords = [NXSMSFConfig sanitizedKeywords:updated];
+        self->_keywords = [STOConfig sanitizedKeywords:updated];
         return YES;
     }];
 }
@@ -348,9 +361,9 @@ static inline void NXPrefsSync(NSString *domain) {
     if (!enabled || kws.count == 0) return nil;
 
     NSArray<NSString *> *fields = @[
-        NXSafeString(message, @""),
-        NXSafeString(sender, @""),
-        NXSafeString(subtitle, @""),
+        STOSafeString(message, @""),
+        STOSafeString(sender, @""),
+        STOSafeString(subtitle, @""),
     ];
 
     for (NSString *kw in kws) {
@@ -367,14 +380,14 @@ static inline void NXPrefsSync(NSString *domain) {
 #pragma mark - Logs (via cfprefsd XPC)
 
 - (NSMutableArray<NSDictionary *> *)readRawLogsArray {
-    NXPrefsSync(kNXSMSFLogsDomain);
-    id obj = NXPrefsCopyValue(kNXSMSFLogsDomain, CFSTR("entries"));
+    STOPrefsSync(kSTOLogsDomain);
+    id obj = STOPrefsCopyValue(kSTOLogsDomain, CFSTR("entries"));
     return [obj isKindOfClass:[NSArray class]] ? [obj mutableCopy] : [NSMutableArray array];
 }
 
 - (void)writeRawLogsArray:(NSArray<NSDictionary *> *)array {
-    NXPrefsSetValue(kNXSMSFLogsDomain, CFSTR("entries"), array ?: @[]);
-    NXPrefsSync(kNXSMSFLogsDomain);
+    STOPrefsSetValue(kSTOLogsDomain, CFSTR("entries"), array ?: @[]);
+    STOPrefsSync(kSTOLogsDomain);
 }
 
 - (BOOL)isRecentlySeenKey:(NSString *)dedupKey atTime:(NSTimeInterval)now {
@@ -400,7 +413,7 @@ static inline void NXPrefsSync(NSString *domain) {
     for (NSUInteger i = 0; i < limit; i++) {
         NSDictionary *item = rawLogs[i];
         if ([item isKindOfClass:[NSDictionary class]] &&
-            [NXSafeString(item[@"bulletinID"], nil) isEqualToString:bulletinID]) {
+            [STOSafeString(item[@"bulletinID"], nil) isEqualToString:bulletinID]) {
             return YES;
         }
     }
@@ -415,13 +428,13 @@ static inline void NXPrefsSync(NSString *domain) {
     return count;
 }
 
-- (NSArray<NXSMSFLogEntry *> *)loadLogs {
-    __block NSArray<NXSMSFLogEntry *> *result = @[];
+- (NSArray<STOLogEntry *> *)loadLogs {
+    __block NSArray<STOLogEntry *> *result = @[];
     dispatch_sync(_logQueue, ^{
         NSArray<NSDictionary *> *raw = [self readRawLogsArray];
-        NSMutableArray<NXSMSFLogEntry *> *entries = [NSMutableArray arrayWithCapacity:raw.count];
+        NSMutableArray<STOLogEntry *> *entries = [NSMutableArray arrayWithCapacity:raw.count];
         for (id item in raw) {
-            NXSMSFLogEntry *entry = [NXSMSFLogEntry fromDictionary:item];
+            STOLogEntry *entry = [STOLogEntry fromDictionary:item];
             if (entry) [entries addObject:entry];
         }
         result = [entries copy];
@@ -434,7 +447,7 @@ static inline void NXPrefsSync(NSString *domain) {
              matchedKeyword:(NSString *)keyword
                    threadID:(nullable NSString *)threadID
                  bulletinID:(nullable NSString *)bulletinID {
-    NSString *safeSender     = sender.length > 0 ? [sender copy] : kNXSMSFUnknownSender;
+    NSString *safeSender     = sender.length > 0 ? [sender copy] : kSTOUnknownSender;
     NSString *safeBody       = body.length > 0 ? [body copy] : @"";
     NSString *safeKeyword    = keyword.length > 0 ? [keyword copy] : @"";
     NSString *safeThread     = [threadID copy];
@@ -443,7 +456,6 @@ static inline void NXPrefsSync(NSString *domain) {
         ? [NSString stringWithFormat:@"id:%@", safeBulletinID]
         : [NSString stringWithFormat:@"msg:%@|%@", safeSender, safeBody];
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    NSInteger limit = self.maxLogCount;
 
     dispatch_async(_logQueue, ^{
         if ([self isRecentlySeenKey:dedupKey atTime:now]) return;
@@ -451,7 +463,7 @@ static inline void NXPrefsSync(NSString *domain) {
         NSMutableArray<NSDictionary *> *raw = [self readRawLogsArray];
         if ([self containsBulletinID:safeBulletinID inRawLogs:raw]) return;
 
-        NXSMSFLogEntry *entry = [[NXSMSFLogEntry alloc] init];
+        STOLogEntry *entry = [[STOLogEntry alloc] init];
         entry.entryID        = [[NSUUID UUID] UUIDString];
         entry.bulletinID     = safeBulletinID;
         entry.timestamp      = now;
@@ -461,26 +473,32 @@ static inline void NXPrefsSync(NSString *domain) {
         entry.threadID       = safeThread;
 
         [raw insertObject:[entry toDictionary] atIndex:0];
-        if ((NSInteger)raw.count > limit) {
-            [raw removeObjectsInRange:NSMakeRange((NSUInteger)limit, raw.count - (NSUInteger)limit)];
+        if (raw.count > kSTOMaxLogCount) {
+            [raw removeObjectsInRange:NSMakeRange(kSTOMaxLogCount, raw.count - kSTOMaxLogCount)];
         }
         [self writeRawLogsArray:raw];
-        [NXSMSFConfig postDarwinNotification:kNXSMSFLogsChangedNotification];
+        [STOConfig postDarwinNotification:kSTOLogsChangedNotification];
     });
 }
 
-- (void)deleteLogAtIndex:(NSUInteger)index {
+// Deletes by ID rather than row index: SpringBoard may prepend new entries
+// between the UI's last load and the user's swipe.
+- (void)deleteLogWithID:(NSString *)entryID {
+    if (entryID.length == 0) return;
     __block BOOL changed = NO;
     dispatch_sync(_logQueue, ^{
         NSMutableArray<NSDictionary *> *raw = [self readRawLogsArray];
-        if (index < raw.count) {
-            [raw removeObjectAtIndex:index];
+        NSIndexSet *hits = [raw indexesOfObjectsPassingTest:^BOOL(NSDictionary *item, NSUInteger idx, BOOL *stop) {
+            return [item isKindOfClass:[NSDictionary class]] && [STOSafeString(item[@"id"], nil) isEqualToString:entryID];
+        }];
+        if (hits.count > 0) {
+            [raw removeObjectsAtIndexes:hits];
             [self writeRawLogsArray:raw];
             changed = YES;
         }
     });
     if (changed) {
-        [NXSMSFConfig postDarwinNotification:kNXSMSFLogsChangedNotification];
+        [STOConfig postDarwinNotification:kSTOLogsChangedNotification];
     }
 }
 
@@ -489,7 +507,7 @@ static inline void NXPrefsSync(NSString *domain) {
         [self writeRawLogsArray:@[]];
         [self->_recentDedup removeAllObjects];
     });
-    [NXSMSFConfig postDarwinNotification:kNXSMSFLogsChangedNotification];
+    [STOConfig postDarwinNotification:kSTOLogsChangedNotification];
 }
 
 @end

@@ -9,10 +9,10 @@ endif
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = nxsmsfilter
-nxsmsfilter_FILES = Tweak.x Common/NXSMSFConfig.m
-nxsmsfilter_CFLAGS = -fobjc-arc -Wall
-nxsmsfilter_FRAMEWORKS = Foundation
+TWEAK_NAME = Sotto
+Sotto_FILES = Tweak.x Common/STOConfig.m
+Sotto_CFLAGS = -fobjc-arc -Wall
+Sotto_FRAMEWORKS = Foundation
 
 SUBPROJECTS += Prefs
 

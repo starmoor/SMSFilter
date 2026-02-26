@@ -1,8 +1,8 @@
-#import "NXSMSFPrefsUI.h"
+#import "STOPrefsUI.h"
 
-@implementation UIViewController (NXSMSFAlert)
+@implementation UIViewController (STOAlert)
 
-- (void)nxsmsf_showAlert:(NSString *)title message:(nullable NSString *)message {
+- (void)sto_showAlert:(NSString *)title message:(nullable NSString *)message {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
@@ -10,10 +10,10 @@
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (void)nxsmsf_confirmDestructive:(NSString *)title
-                          message:(nullable NSString *)message
-                      actionTitle:(NSString *)actionTitle
-                          handler:(void (^)(void))handler {
+- (void)sto_confirmDestructive:(NSString *)title
+                       message:(nullable NSString *)message
+                   actionTitle:(NSString *)actionTitle
+                       handler:(void (^)(void))handler {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
@@ -26,12 +26,12 @@
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (void)nxsmsf_promptText:(NSString *)title
-                  message:(nullable NSString *)message
-              initialText:(nullable NSString *)initialText
-              placeholder:(nullable NSString *)placeholder
-              actionTitle:(NSString *)actionTitle
-                  handler:(void (^)(NSString *text))handler {
+- (void)sto_promptText:(NSString *)title
+               message:(nullable NSString *)message
+           initialText:(nullable NSString *)initialText
+           placeholder:(nullable NSString *)placeholder
+           actionTitle:(NSString *)actionTitle
+               handler:(void (^)(NSString *text))handler {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
@@ -51,9 +51,9 @@
 
 @end
 
-@implementation UITableViewCell (NXSMSFFactory)
+@implementation UITableViewCell (STOFactory)
 
-+ (instancetype)nxsmsf_placeholderCellWithText:(NSString *)text {
++ (instancetype)sto_placeholderCellWithText:(NSString *)text {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.text = text;
     cell.textLabel.textColor = [UIColor secondaryLabelColor];
@@ -62,7 +62,7 @@
     return cell;
 }
 
-+ (instancetype)nxsmsf_destructiveCellWithText:(NSString *)text {
++ (instancetype)sto_destructiveCellWithText:(NSString *)text {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.text = text;
     cell.textLabel.textColor = [UIColor systemRedColor];
@@ -72,9 +72,9 @@
 
 @end
 
-@implementation PSSpecifier (NXSMSFFactory)
+@implementation PSSpecifier (STOFactory)
 
-+ (instancetype)nxsmsf_groupWithName:(nullable NSString *)name footer:(nullable NSString *)footer {
++ (instancetype)sto_groupWithName:(nullable NSString *)name footer:(nullable NSString *)footer {
     PSSpecifier *group = name.length > 0
         ? [PSSpecifier groupSpecifierWithName:name]
         : [PSSpecifier emptyGroupSpecifier];
@@ -84,11 +84,11 @@
     return group;
 }
 
-+ (instancetype)nxsmsf_switchWithName:(NSString *)name
-                           identifier:(NSString *)identifier
-                               target:(id)target
-                                  get:(SEL)getter
-                                  set:(SEL)setter {
++ (instancetype)sto_switchWithName:(NSString *)name
+                        identifier:(NSString *)identifier
+                            target:(id)target
+                               get:(SEL)getter
+                               set:(SEL)setter {
     PSSpecifier *spec = [PSSpecifier preferenceSpecifierNamed:name
                                                        target:target
                                                           set:setter
@@ -100,11 +100,11 @@
     return spec;
 }
 
-+ (instancetype)nxsmsf_linkWithName:(NSString *)name
-                         identifier:(NSString *)identifier
-                             target:(id)target
-                                get:(SEL)getter
-                             detail:(Class)detailClass {
++ (instancetype)sto_linkWithName:(NSString *)name
+                      identifier:(NSString *)identifier
+                          target:(id)target
+                             get:(SEL)getter
+                          detail:(Class)detailClass {
     PSSpecifier *spec = [PSSpecifier preferenceSpecifierNamed:name
                                                        target:target
                                                           set:NULL
@@ -116,10 +116,10 @@
     return spec;
 }
 
-+ (instancetype)nxsmsf_buttonWithName:(NSString *)name
-                           identifier:(NSString *)identifier
-                               target:(id)target
-                               action:(SEL)action {
++ (instancetype)sto_buttonWithName:(NSString *)name
+                        identifier:(NSString *)identifier
+                            target:(id)target
+                            action:(SEL)action {
     PSSpecifier *spec = [PSSpecifier preferenceSpecifierNamed:name
                                                        target:target
                                                           set:NULL

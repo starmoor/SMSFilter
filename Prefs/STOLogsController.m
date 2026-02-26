@@ -1,17 +1,17 @@
-#import "NXSMSFLogsController.h"
-#import "NXSMSFPrefsUI.h"
-#import "../Common/NXSMSFConfig.h"
+#import "STOLogsController.h"
+#import "STOPrefsUI.h"
+#import "../Common/STOConfig.h"
 
-typedef NS_ENUM(NSInteger, NXLogsSection) {
-    NXLogsSectionEntries = 0,
-    NXLogsSectionClear   = 1,
+typedef NS_ENUM(NSInteger, STOLogsSection) {
+    STOLogsSectionEntries = 0,
+    STOLogsSectionClear   = 1,
 };
 
-static NSString *const kLogCellID = @"NXSMSFLogCell";
+static NSString *const kLogCellID = @"STOLogCell";
 
 #pragma mark - Log Cell
 
-static UILabel *NXMakeLabel(CGFloat size, UIFontWeight weight, UIColor *color) {
+static UILabel *STOMakeLabel(CGFloat size, UIFontWeight weight, UIColor *color) {
     UILabel *label = [[UILabel alloc] init];
     label.translatesAutoresizingMaskIntoConstraints = NO;
     label.font = [UIFont systemFontOfSize:size weight:weight];
@@ -19,11 +19,11 @@ static UILabel *NXMakeLabel(CGFloat size, UIFontWeight weight, UIColor *color) {
     return label;
 }
 
-@interface NXSMSFLogCell : UITableViewCell
-- (void)configureWithEntry:(NXSMSFLogEntry *)entry timeString:(NSString *)timeString;
+@interface STOLogCell : UITableViewCell
+- (void)configureWithEntry:(STOLogEntry *)entry timeString:(NSString *)timeString;
 @end
 
-@implementation NXSMSFLogCell {
+@implementation STOLogCell {
     UILabel *_senderLabel;
     UILabel *_timeLabel;
     UILabel *_bodyLabel;
@@ -33,14 +33,14 @@ static UILabel *NXMakeLabel(CGFloat size, UIFontWeight weight, UIColor *color) {
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
-        _senderLabel = NXMakeLabel(15, UIFontWeightSemibold, [UIColor labelColor]);
+        _senderLabel = STOMakeLabel(15, UIFontWeightSemibold, [UIColor labelColor]);
         _senderLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-        _timeLabel = NXMakeLabel(12, UIFontWeightRegular, [UIColor secondaryLabelColor]);
+        _timeLabel = STOMakeLabel(12, UIFontWeightRegular, [UIColor secondaryLabelColor]);
         [_timeLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [_timeLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-        _bodyLabel = NXMakeLabel(14, UIFontWeightRegular, [UIColor secondaryLabelColor]);
+        _bodyLabel = STOMakeLabel(14, UIFontWeightRegular, [UIColor secondaryLabelColor]);
         _bodyLabel.numberOfLines = 3;
 
         UIView *badge = [[UIView alloc] init];
@@ -49,7 +49,7 @@ static UILabel *NXMakeLabel(CGFloat size, UIFontWeight weight, UIColor *color) {
         badge.layer.cornerRadius = 6;
         badge.layer.masksToBounds = YES;
 
-        _badgeLabel = NXMakeLabel(12, UIFontWeightMedium, [UIColor systemOrangeColor]);
+        _badgeLabel = STOMakeLabel(12, UIFontWeightMedium, [UIColor systemOrangeColor]);
         [badge addSubview:_badgeLabel];
 
         [self.contentView addSubview:_senderLabel];
@@ -86,36 +86,36 @@ static UILabel *NXMakeLabel(CGFloat size, UIFontWeight weight, UIColor *color) {
     return self;
 }
 
-- (void)configureWithEntry:(NXSMSFLogEntry *)entry timeString:(NSString *)timeString {
-    _senderLabel.text = entry.sender.length > 0 ? entry.sender : kNXSMSFUnknownSender;
+- (void)configureWithEntry:(STOLogEntry *)entry timeString:(NSString *)timeString {
+    _senderLabel.text = entry.sender;
     _timeLabel.text   = timeString;
     _bodyLabel.text   = entry.body.length > 0 ? entry.body : @"(无正文内容)";
-    _badgeLabel.text  = [NSString stringWithFormat:@"命中：%@", entry.matchedKeyword ?: @""];
+    _badgeLabel.text  = [NSString stringWithFormat:@"命中：%@", entry.matchedKeyword];
 }
 
 @end
 
 #pragma mark - Logs Controller
 
-@interface NXSMSFLogsController ()
+@interface STOLogsController ()
 - (void)reloadData;
 @end
 
-static void NXSMSFLogsPageChangedCB(CFNotificationCenterRef center,
-                                    void *observer,
-                                    CFStringRef name,
-                                    const void *object,
-                                    CFDictionaryRef userInfo) {
-    NXSMSFLogsController *ctrl = (__bridge NXSMSFLogsController *)observer;
+static void STOLogsPageChangedCB(CFNotificationCenterRef center,
+                                 void *observer,
+                                 CFStringRef name,
+                                 const void *object,
+                                 CFDictionaryRef userInfo) {
+    STOLogsController *ctrl = (__bridge STOLogsController *)observer;
     dispatch_async(dispatch_get_main_queue(), ^{
         [ctrl reloadData];
     });
 }
 
-@implementation NXSMSFLogsController {
+@implementation STOLogsController {
     UITableView *_tableView;
     UIRefreshControl *_refreshControl;
-    NSArray<NXSMSFLogEntry *> *_logs;
+    NSArray<STOLogEntry *> *_logs;
 }
 
 + (NSString *)formattedTime:(NSTimeInterval)ts full:(BOOL)full {
@@ -141,17 +141,17 @@ static void NXSMSFLogsPageChangedCB(CFNotificationCenterRef center,
 - (instancetype)init {
     self = [super init];
     if (self) {
-        [NXSMSFConfig addDarwinObserver:(__bridge const void *)self
-                                   name:kNXSMSFLogsChangedNotification
-                               callback:NXSMSFLogsPageChangedCB
-                               coalesce:YES];
+        [STOConfig addDarwinObserver:(__bridge const void *)self
+                                name:kSTOLogsChangedNotification
+                            callback:STOLogsPageChangedCB
+                            coalesce:YES];
     }
     return self;
 }
 
 - (void)dealloc {
-    [NXSMSFConfig removeDarwinObserver:(__bridge const void *)self
-                                  name:kNXSMSFLogsChangedNotification];
+    [STOConfig removeDarwinObserver:(__bridge const void *)self
+                               name:kSTOLogsChangedNotification];
 }
 
 - (void)loadView {
@@ -164,7 +164,7 @@ static void NXSMSFLogsPageChangedCB(CFNotificationCenterRef center,
     _tableView.delegate = self;
     _tableView.rowHeight = UITableViewAutomaticDimension;
     _tableView.estimatedRowHeight = 96;
-    [_tableView registerClass:[NXSMSFLogCell class] forCellReuseIdentifier:kLogCellID];
+    [_tableView registerClass:[STOLogCell class] forCellReuseIdentifier:kLogCellID];
 
     _refreshControl = [[UIRefreshControl alloc] init];
     [_refreshControl addTarget:self action:@selector(handlePullRefresh) forControlEvents:UIControlEventValueChanged];
@@ -191,34 +191,34 @@ static void NXSMSFLogsPageChangedCB(CFNotificationCenterRef center,
 }
 
 - (void)reloadData {
-    _logs = [[NXSMSFConfig shared] loadLogs];
+    _logs = [[STOConfig shared] loadLogs];
     [_tableView reloadData];
 }
 
 #pragma mark - Actions
 
-- (void)showDetailForEntry:(NXSMSFLogEntry *)entry {
-    NSString *fullTime = [NXSMSFLogsController formattedTime:entry.timestamp full:YES];
+- (void)showDetailForEntry:(STOLogEntry *)entry {
+    NSString *fullTime = [STOLogsController formattedTime:entry.timestamp full:YES];
     NSString *body = entry.body.length > 0 ? entry.body : @"(无正文内容)";
     NSString *msg = [NSString stringWithFormat:@"时间：%@\n命中关键词：%@\n\n%@",
-                     fullTime, entry.matchedKeyword ?: @"", body];
+                     fullTime, entry.matchedKeyword, body];
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:entry.sender ?: kNXSMSFUnknownSender
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:entry.sender
                                                                    message:msg
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"复制正文" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [UIPasteboard generalPasteboard].string = entry.body ?: @"";
+        [UIPasteboard generalPasteboard].string = entry.body;
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)confirmClearLogs {
-    [self nxsmsf_confirmDestructive:@"清空全部记录？"
-                            message:@"仅清除记录，不影响原短信。"
-                        actionTitle:@"清空"
-                            handler:^{
-        [[NXSMSFConfig shared] clearLogs];
+    [self sto_confirmDestructive:@"清空全部记录？"
+                         message:@"仅清除记录，不影响原短信。"
+                     actionTitle:@"清空"
+                         handler:^{
+        [[STOConfig shared] clearLogs];
         [self reloadData];
     }];
 }
@@ -230,34 +230,34 @@ static void NXSMSFLogsPageChangedCB(CFNotificationCenterRef center,
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section == NXLogsSectionEntries ? MAX((NSInteger)_logs.count, 1) : 1;
+    return section == STOLogsSectionEntries ? MAX((NSInteger)_logs.count, 1) : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == NXLogsSectionEntries) {
+    if (section == STOLogsSectionEntries) {
         return [NSString stringWithFormat:@"已拦截通知 (%lu)", (unsigned long)_logs.count];
     }
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == NXLogsSectionEntries && _logs.count > 0) {
-        return @"点击查看全文，左滑删除，最多保留 200 条。";
+    if (section == STOLogsSectionEntries && _logs.count > 0) {
+        return [NSString stringWithFormat:@"点击查看全文，左滑删除，最多保留 %lu 条。", (unsigned long)kSTOMaxLogCount];
     }
     return nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == NXLogsSectionClear) {
-        return [UITableViewCell nxsmsf_destructiveCellWithText:@"清空全部记录"];
+    if (indexPath.section == STOLogsSectionClear) {
+        return [UITableViewCell sto_destructiveCellWithText:@"清空全部记录"];
     }
     if (_logs.count == 0) {
-        return [UITableViewCell nxsmsf_placeholderCellWithText:@"暂无拦截记录"];
+        return [UITableViewCell sto_placeholderCellWithText:@"暂无拦截记录"];
     }
 
-    NXSMSFLogCell *cell = [tableView dequeueReusableCellWithIdentifier:kLogCellID forIndexPath:indexPath];
-    NXSMSFLogEntry *entry = _logs[indexPath.row];
-    [cell configureWithEntry:entry timeString:[NXSMSFLogsController formattedTime:entry.timestamp full:NO]];
+    STOLogCell *cell = [tableView dequeueReusableCellWithIdentifier:kLogCellID forIndexPath:indexPath];
+    STOLogEntry *entry = _logs[indexPath.row];
+    [cell configureWithEntry:entry timeString:[STOLogsController formattedTime:entry.timestamp full:NO]];
     return cell;
 }
 
@@ -265,22 +265,22 @@ static void NXSMSFLogsPageChangedCB(CFNotificationCenterRef center,
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == NXLogsSectionEntries && _logs.count > 0) {
+    if (indexPath.section == STOLogsSectionEntries && _logs.count > 0) {
         [self showDetailForEntry:_logs[indexPath.row]];
-    } else if (indexPath.section == NXLogsSectionClear) {
+    } else if (indexPath.section == STOLogsSectionClear) {
         [self confirmClearLogs];
     }
 }
 
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
-    return indexPath.section == NXLogsSectionEntries && _logs.count > 0;
+    return indexPath.section == STOLogsSectionEntries && _logs.count > 0;
 }
 
 - (void)tableView:(UITableView *)tableView
 commitEditingStyle:(UITableViewCellEditingStyle)editingStyle
 forRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (editingStyle == UITableViewCellEditingStyleDelete && indexPath.section == NXLogsSectionEntries) {
-        [[NXSMSFConfig shared] deleteLogAtIndex:(NSUInteger)indexPath.row];
+    if (editingStyle == UITableViewCellEditingStyleDelete && indexPath.section == STOLogsSectionEntries) {
+        [[STOConfig shared] deleteLogWithID:_logs[indexPath.row].entryID];
         [self reloadData];
     }
 }

@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <os/log.h>
-#import "Common/NXSMSFConfig.h"
+#import "Common/STOConfig.h"
 
 @interface BBContent : NSObject
 @property (nonatomic, copy) NSString *title;
@@ -33,19 +33,21 @@
 @end
 
 static NSString *const kMobileSMSSectionID = @"com.apple.MobileSMS";
+// BBServer destination mask for the self-test bulletin; 14 works on iOS 17 (individual bit meanings unverified).
+static unsigned long long const kSelfTestDestinations = 14;
 static __weak BBServer *gBBServer = nil;
 static os_log_t gLog = nil;
 
-static inline NSString *NXFirstNonEmpty(NSString *a, NSString *b, NSString *fallback) {
+static inline NSString *STOFirstNonEmpty(NSString *a, NSString *b, NSString *fallback) {
     if (a.length > 0) return a;
     if (b.length > 0) return b;
     return fallback;
 }
 
-static BOOL NXSMSFShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDOverride) {
+static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDOverride) {
     if (!bulletin) return NO;
 
-    NSString *sectionID = NXFirstNonEmpty(sectionIDOverride, bulletin.sectionID, nil);
+    NSString *sectionID = STOFirstNonEmpty(sectionIDOverride, bulletin.sectionID, nil);
     if (![sectionID isEqualToString:kMobileSMSSectionID]) {
         return NO;
     }
@@ -56,20 +58,20 @@ static BOOL NXSMSFShouldSuppressBulletin(BBBulletin *bulletin, NSString *section
 
     if ((title.length == 0 || message.length == 0) && [bulletin respondsToSelector:@selector(content)]) {
         BBContent *content = bulletin.content;
-        title    = NXFirstNonEmpty(title, content.title, nil);
-        subtitle = NXFirstNonEmpty(subtitle, content.subtitle, nil);
-        message  = NXFirstNonEmpty(message, content.message, nil);
+        title    = STOFirstNonEmpty(title, content.title, nil);
+        subtitle = STOFirstNonEmpty(subtitle, content.subtitle, nil);
+        message  = STOFirstNonEmpty(message, content.message, nil);
     }
 
-    NXSMSFConfig *config = [NXSMSFConfig shared];
+    STOConfig *config = [STOConfig shared];
     NSString *matched = [config matchedKeywordForSender:title subtitle:subtitle message:message];
     if (matched.length == 0) {
         return NO;
     }
 
-    NSString *sender = NXFirstNonEmpty(title, subtitle, kNXSMSFUnknownSender);
-    NSString *body   = NXFirstNonEmpty(message, subtitle, @"");
-    NSString *bid    = NXFirstNonEmpty(bulletin.publisherBulletinID, bulletin.bulletinID, nil);
+    NSString *sender = STOFirstNonEmpty(title, subtitle, kSTOUnknownSender);
+    NSString *body   = STOFirstNonEmpty(message, subtitle, @"");
+    NSString *bid    = STOFirstNonEmpty(bulletin.publisherBulletinID, bulletin.bulletinID, nil);
 
     [config appendLogWithSender:sender
                            body:body
@@ -83,8 +85,8 @@ static BOOL NXSMSFShouldSuppressBulletin(BBBulletin *bulletin, NSString *section
     return YES;
 }
 
-static void NXSMSFRunSelfTest(void) {
-    NXSMSFConfig *config = [NXSMSFConfig shared];
+static void STORunSelfTest(void) {
+    STOConfig *config = [STOConfig shared];
     [config reloadConfig];
 
     BBServer *server = gBBServer;
@@ -104,32 +106,32 @@ static void NXSMSFRunSelfTest(void) {
 
     BBBulletinRequest *req = [[reqClass alloc] init];
     req.sectionID = kMobileSMSSectionID;
-    req.publisherBulletinID = [NSString stringWithFormat:@"nxsmsf-test-%@", [[NSUUID UUID] UUIDString]];
+    req.publisherBulletinID = [NSString stringWithFormat:@"sotto-test-%@", [[NSUUID UUID] UUIDString]];
     req.threadID = @"SMS;-;106900000000";
     req.title = @"106900000000（模拟测试）";
     req.message = [NSString stringWithFormat:@"【模拟测试】命中关键词「%@」的测试短信。", keyword];
     req.date = [NSDate date];
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        [server publishBulletinRequest:req destinations:14];
+        [server publishBulletinRequest:req destinations:kSelfTestDestinations];
     });
 }
 
-static void NXSMSFDarwinCallback(CFNotificationCenterRef center,
-                                 void *observer,
-                                 CFStringRef name,
-                                 const void *object,
-                                 CFDictionaryRef userInfo) {
+static void STODarwinCallback(CFNotificationCenterRef center,
+                              void *observer,
+                              CFStringRef name,
+                              const void *object,
+                              CFDictionaryRef userInfo) {
     NSString *notifName = (__bridge NSString *)name;
-    if ([notifName isEqualToString:kNXSMSFPrefsChangedNotification]) {
-        NXSMSFConfig *config = [NXSMSFConfig shared];
+    if ([notifName isEqualToString:kSTOPrefsChangedNotification]) {
+        STOConfig *config = [STOConfig shared];
         [config reloadConfig];
         if (gLog) {
             os_log_info(gLog, "Reloaded config: enabled=%d keywords=%lu",
                         config.isEnabled, (unsigned long)config.keywords.count);
         }
-    } else if ([notifName isEqualToString:kNXSMSFSelfTestNotification]) {
-        NXSMSFRunSelfTest();
+    } else if ([notifName isEqualToString:kSTOSelfTestNotification]) {
+        STORunSelfTest();
     }
 }
 
@@ -155,7 +157,7 @@ dataProviderManager:(id)dpm
 
 - (void)publishBulletinRequest:(BBBulletinRequest *)request destinations:(unsigned long long)destinations {
     if (!gBBServer) gBBServer = self;
-    if (NXSMSFShouldSuppressBulletin(request, nil)) return;
+    if (STOShouldSuppressBulletin(request, nil)) return;
     %orig;
 }
 
@@ -163,31 +165,31 @@ dataProviderManager:(id)dpm
                    forSectionID:(NSString *)sectionID
                 forDestinations:(unsigned long long)destinations {
     if (!gBBServer) gBBServer = self;
-    if (NXSMSFShouldSuppressBulletin(request, sectionID)) return;
+    if (STOShouldSuppressBulletin(request, sectionID)) return;
     %orig;
 }
 
 - (void)publishBulletin:(BBBulletin *)bulletin destinations:(unsigned long long)destinations {
     if (!gBBServer) gBBServer = self;
-    if (NXSMSFShouldSuppressBulletin(bulletin, nil)) return;
+    if (STOShouldSuppressBulletin(bulletin, nil)) return;
     %orig;
 }
 
 %end
 
 %ctor {
-    gLog = os_log_create("com.nx.smsfilter", "SpringBoard");
-    NXSMSFConfig *config = [NXSMSFConfig shared];
+    gLog = os_log_create("com.sotto", "SpringBoard");
+    STOConfig *config = [STOConfig shared];
 
-    [NXSMSFConfig addDarwinObserver:NULL
-                               name:kNXSMSFPrefsChangedNotification
-                           callback:NXSMSFDarwinCallback
-                           coalesce:NO];
-    [NXSMSFConfig addDarwinObserver:NULL
-                               name:kNXSMSFSelfTestNotification
-                           callback:NXSMSFDarwinCallback
-                           coalesce:NO];
+    [STOConfig addDarwinObserver:NULL
+                            name:kSTOPrefsChangedNotification
+                        callback:STODarwinCallback
+                        coalesce:NO];
+    [STOConfig addDarwinObserver:NULL
+                            name:kSTOSelfTestNotification
+                        callback:STODarwinCallback
+                        coalesce:NO];
 
-    os_log_info(gLog, "nxsmsfilter initialized (enabled=%d, keywords=%lu)",
+    os_log_info(gLog, "Sotto initialized (enabled=%d, keywords=%lu)",
                 config.isEnabled, (unsigned long)config.keywords.count);
 }

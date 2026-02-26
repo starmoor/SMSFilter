@@ -9,22 +9,22 @@ endif
 
 include $(THEOS)/makefiles/common.mk
 
-BUNDLE_NAME = NXSMSFilterPrefs
+BUNDLE_NAME = SottoPrefs
 
-NXSMSFilterPrefs_FILES = \
-	NXSMSFPrefsUI.m \
-	NXSMSFRootListController.m \
-	NXSMSFKeywordsController.m \
-	NXSMSFLogsController.m \
-	../Common/NXSMSFConfig.m
+SottoPrefs_FILES = \
+	STOPrefsUI.m \
+	STORootListController.m \
+	STOKeywordsController.m \
+	STOLogsController.m \
+	../Common/STOConfig.m
 
-NXSMSFilterPrefs_FRAMEWORKS = Foundation UIKit
-NXSMSFilterPrefs_PRIVATE_FRAMEWORKS = Preferences
-NXSMSFilterPrefs_INSTALL_PATH = /Library/PreferenceBundles
-NXSMSFilterPrefs_CFLAGS = -fobjc-arc -Wall
+SottoPrefs_FRAMEWORKS = Foundation UIKit
+SottoPrefs_PRIVATE_FRAMEWORKS = Preferences
+SottoPrefs_INSTALL_PATH = /Library/PreferenceBundles
+SottoPrefs_CFLAGS = -fobjc-arc -Wall
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 
 internal-stage::
 	$(ECHO_NOTHING)mkdir -p $(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/PreferenceLoader/Preferences$(ECHO_END)
-	$(ECHO_NOTHING)cp entry.plist $(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/PreferenceLoader/Preferences/NXSMSFilterPrefs.plist$(ECHO_END)
+	$(ECHO_NOTHING)cp entry.plist $(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/PreferenceLoader/Preferences/SottoPrefs.plist$(ECHO_END)

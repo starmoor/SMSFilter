@@ -1,11 +1,11 @@
-#import "NXSMSFKeywordsController.h"
-#import "NXSMSFPrefsUI.h"
-#import "../Common/NXSMSFConfig.h"
+#import "STOKeywordsController.h"
+#import "STOPrefsUI.h"
+#import "../Common/STOConfig.h"
 
-typedef NS_ENUM(NSInteger, NXKeywordsSection) {
-    NXKeywordsSectionInput = 0,
-    NXKeywordsSectionList  = 1,
-    NXKeywordsSectionClear = 2,
+typedef NS_ENUM(NSInteger, STOKeywordsSection) {
+    STOKeywordsSectionInput = 0,
+    STOKeywordsSectionList  = 1,
+    STOKeywordsSectionClear = 2,
 };
 
 #pragma mark - Chip View
@@ -19,7 +19,7 @@ static CGFloat const kChipLeftPad    = 11.0;
 static CGFloat const kChipRightPad   = 6.0;
 static CGFloat const kDeleteBtnWidth = 22.0;
 
-@interface NXSMSFChipView : UIView
+@interface STOChipView : UIView
 @property (nonatomic, readonly) UIButton *textButton;
 @property (nonatomic, readonly) UIButton *deleteButton;
 - (instancetype)initWithTitle:(NSString *)title
@@ -31,7 +31,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
                  deleteAction:(SEL)deleteAction;
 @end
 
-@implementation NXSMSFChipView
+@implementation STOChipView
 
 - (instancetype)initWithTitle:(NSString *)title
                         index:(NSUInteger)index
@@ -79,15 +79,15 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 #pragma mark - Tag Cloud View
 
-@interface NXSMSFTagCloudView : UIView
+@interface STOTagCloudView : UIView
 @property (nonatomic, copy) NSArray<NSString *> *keywords;
 @property (nonatomic, copy, nullable) void (^onEditKeyword)(NSUInteger index);
 @property (nonatomic, copy, nullable) void (^onDeleteKeyword)(NSUInteger index);
 + (CGFloat)heightForKeywords:(NSArray<NSString *> *)keywords width:(CGFloat)width;
 @end
 
-@implementation NXSMSFTagCloudView {
-    NSMutableArray<NXSMSFChipView *> *_chipViews;
+@implementation STOTagCloudView {
+    NSMutableArray<STOChipView *> *_chipViews;
 }
 
 + (UIFont *)chipFont {
@@ -147,19 +147,19 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     }
     [_chipViews removeAllObjects];
 
-    UIFont *font = [NXSMSFTagCloudView chipFont];
+    UIFont *font = [STOTagCloudView chipFont];
     UIImageSymbolConfiguration *symCfg = [UIImageSymbolConfiguration configurationWithPointSize:12
                                                                                          weight:UIImageSymbolWeightSemibold];
     UIImage *xmarkImg = [UIImage systemImageNamed:@"xmark.circle.fill" withConfiguration:symCfg];
 
     for (NSUInteger i = 0; i < _keywords.count; i++) {
-        NXSMSFChipView *chip = [[NXSMSFChipView alloc] initWithTitle:_keywords[i]
-                                                               index:i
-                                                                font:font
-                                                         deleteImage:xmarkImg
-                                                              target:self
-                                                          editAction:@selector(handleEditTap:)
-                                                        deleteAction:@selector(handleDeleteTap:)];
+        STOChipView *chip = [[STOChipView alloc] initWithTitle:_keywords[i]
+                                                         index:i
+                                                          font:font
+                                                   deleteImage:xmarkImg
+                                                        target:self
+                                                    editAction:@selector(handleEditTap:)
+                                                  deleteAction:@selector(handleDeleteTap:)];
         [self addSubview:chip];
         [_chipViews addObject:chip];
     }
@@ -168,9 +168,9 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    [NXSMSFTagCloudView layoutKeywords:_keywords
-                                 width:self.bounds.size.width
-                               visitor:^(NSUInteger index, CGRect frame) {
+    [STOTagCloudView layoutKeywords:_keywords
+                              width:self.bounds.size.width
+                            visitor:^(NSUInteger index, CGRect frame) {
         if (index < self->_chipViews.count) {
             self->_chipViews[index].frame = frame;
         }
@@ -189,7 +189,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 #pragma mark - Keywords Controller
 
-@implementation NXSMSFKeywordsController {
+@implementation STOKeywordsController {
     UITableView *_tableView;
     UITextField *_inputField;
     NSArray<NSString *> *_keywords;
@@ -221,7 +221,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 }
 
 - (void)reloadData {
-    NXSMSFConfig *config = [NXSMSFConfig shared];
+    STOConfig *config = [STOConfig shared];
     [config reloadConfig];
     _keywords = config.keywords;
     [_tableView reloadData];
@@ -233,51 +233,51 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     NSString *text = _inputField.text;
     if (text.length == 0) return;
 
-    BOOL added = [[NXSMSFConfig shared] addKeyword:text];
+    BOOL added = [[STOConfig shared] addKeyword:text];
     _inputField.text = @"";
     [_inputField resignFirstResponder];
     [self reloadData];
 
     if (!added) {
-        [self nxsmsf_showAlert:@"关键词已存在" message:@"请勿重复添加。"];
+        [self sto_showAlert:@"关键词已存在" message:@"请勿重复添加。"];
     }
 }
 
 - (void)presentBatchAddAlert {
-    [self nxsmsf_promptText:@"批量添加"
-                    message:@"用逗号或换行分隔，自动去重。"
-                initialText:nil
-                placeholder:@"退订, 促销, 1069"
-                actionTitle:@"添加"
-                    handler:^(NSString *text) {
-        NSInteger added = [[NXSMSFConfig shared] addKeywordsFromText:text];
+    [self sto_promptText:@"批量添加"
+                 message:@"用逗号或换行分隔，自动去重。"
+             initialText:nil
+             placeholder:@"退订, 促销, 1069"
+             actionTitle:@"添加"
+                 handler:^(NSString *text) {
+        NSInteger added = [[STOConfig shared] addKeywordsFromText:text];
         [self reloadData];
         if (added > 0) {
-            [self nxsmsf_showAlert:@"已添加"
-                           message:[NSString stringWithFormat:@"已新增 %ld 个关键词。", (long)added]];
+            [self sto_showAlert:@"已添加"
+                        message:[NSString stringWithFormat:@"已新增 %ld 个关键词。", (long)added]];
         }
     }];
 }
 
 - (void)presentEditAlertForIndex:(NSUInteger)index {
     if (index >= _keywords.count) return;
-    [self nxsmsf_promptText:@"编辑关键词"
-                    message:nil
-                initialText:_keywords[index]
-                placeholder:nil
-                actionTitle:@"保存"
-                    handler:^(NSString *updated) {
-        [[NXSMSFConfig shared] replaceKeywordAtIndex:index withKeyword:updated];
+    [self sto_promptText:@"编辑关键词"
+                 message:nil
+             initialText:_keywords[index]
+             placeholder:nil
+             actionTitle:@"保存"
+                 handler:^(NSString *updated) {
+        [[STOConfig shared] replaceKeywordAtIndex:index withKeyword:updated];
         [self reloadData];
     }];
 }
 
 - (void)confirmClearAll {
-    [self nxsmsf_confirmDestructive:@"清空全部关键词？"
-                            message:@"清空后将停止拦截，无法撤销。"
-                        actionTitle:@"清空"
-                            handler:^{
-        [[NXSMSFConfig shared] clearAllKeywords];
+    [self sto_confirmDestructive:@"清空全部关键词？"
+                         message:@"清空后将停止拦截，无法撤销。"
+                     actionTitle:@"清空"
+                         handler:^{
+        [[STOConfig shared] clearAllKeywords];
         [self reloadData];
     }];
 }
@@ -324,7 +324,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    NXSMSFTagCloudView *cloud = [[NXSMSFTagCloudView alloc] initWithFrame:cell.contentView.bounds];
+    STOTagCloudView *cloud = [[STOTagCloudView alloc] initWithFrame:cell.contentView.bounds];
     cloud.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     cloud.keywords = _keywords;
 
@@ -333,7 +333,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
         [weakSelf presentEditAlertForIndex:idx];
     };
     cloud.onDeleteKeyword = ^(NSUInteger idx) {
-        [[NXSMSFConfig shared] removeKeywordAtIndex:idx];
+        [[STOConfig shared] removeKeywordAtIndex:idx];
         [weakSelf reloadData];
     };
 
@@ -355,14 +355,14 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section == NXKeywordsSectionInput ? 2 : 1;
+    return section == STOKeywordsSectionInput ? 2 : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     switch (section) {
-        case NXKeywordsSectionInput:
+        case STOKeywordsSectionInput:
             return @"添加关键词";
-        case NXKeywordsSectionList:
+        case STOKeywordsSectionList:
             return [NSString stringWithFormat:@"已配置关键词 (%lu)", (unsigned long)_keywords.count];
         default:
             return nil;
@@ -370,24 +370,24 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == NXKeywordsSectionList) {
+    if (section == STOKeywordsSectionList) {
         return @"匹配发件人与正文（忽略大小写）；点击编辑，点 × 删除。";
     }
     return nil;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == NXKeywordsSectionList && _keywords.count > 0) {
+    if (indexPath.section == STOKeywordsSectionList && _keywords.count > 0) {
         CGFloat insetW = tableView.bounds.size.width - tableView.layoutMargins.left - tableView.layoutMargins.right;
         if (insetW < 100.0) insetW = tableView.bounds.size.width - 32.0;
-        return [NXSMSFTagCloudView heightForKeywords:_keywords width:insetW];
+        return [STOTagCloudView heightForKeywords:_keywords width:insetW];
     }
     return UITableViewAutomaticDimension;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     switch (indexPath.section) {
-        case NXKeywordsSectionInput: {
+        case STOKeywordsSectionInput: {
             if (indexPath.row == 0) return [self makeInputCell];
             UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"ActionCell"]
                 ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"ActionCell"];
@@ -395,12 +395,12 @@ static CGFloat const kDeleteBtnWidth = 22.0;
             cell.textLabel.textColor = [UIColor systemBlueColor];
             return cell;
         }
-        case NXKeywordsSectionList:
+        case STOKeywordsSectionList:
             return _keywords.count > 0
                 ? [self makeTagCloudCell]
-                : [UITableViewCell nxsmsf_placeholderCellWithText:@"暂无关键词"];
+                : [UITableViewCell sto_placeholderCellWithText:@"暂无关键词"];
         default:
-            return [UITableViewCell nxsmsf_destructiveCellWithText:@"清空全部关键词"];
+            return [UITableViewCell sto_destructiveCellWithText:@"清空全部关键词"];
     }
 }
 
@@ -408,9 +408,9 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == NXKeywordsSectionInput && indexPath.row == 1) {
+    if (indexPath.section == STOKeywordsSectionInput && indexPath.row == 1) {
         [self presentBatchAddAlert];
-    } else if (indexPath.section == NXKeywordsSectionClear) {
+    } else if (indexPath.section == STOKeywordsSectionClear) {
         [self confirmClearAll];
     }
 }

@@ -8,7 +8,6 @@
 
 - **只拦通知，不动原短信**：命中规则的短信不再打扰，原短信照常保留未读。
 - **关键词与拦截记录**：支持批量导入关键词，同时匹配发件人与正文；每次拦截自动留档并标注命中的关键词，不怕误拦漏看。
-- **即改即生效**：调整开关或规则无需注销。
 
 设置入口：「设置」→「短信拦截」（见[截图](#截图--screenshots)）。
 
@@ -28,7 +27,6 @@ Tired of promo texts lighting up your screen, but don't want to delete them? SMS
 
 - **Silences alerts, keeps messages**: matching texts stay quiet without touching the messages themselves.
 - **Keywords & intercept log**: supports bulk keyword import across sender and body; every suppressed message is logged with its matched keyword so nothing slips through unnoticed.
-- **Instant effect**: toggling rules or switches takes effect immediately without a respring.
 
 Entry: Settings → 短信拦截 (SMS Filter) (see [Screenshots](#截图--screenshots)).
 

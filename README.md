@@ -11,7 +11,7 @@
 - **拦截记录**：记下每条被拦截短信的发件人、时间、正文和命中的关键词，可查看全文、复制、左滑删除。
 - **即改即生效**：设置页的改动实时同步到 SpringBoard，无需注销；内置模拟拦截测试，一键确认是否正常工作。
 
-入口：系统「设置」→「短信拦截」。
+入口：系统「设置」→「短信拦截」（见[截图](#截图--screenshots)）。
 
 ## 运行环境
 
@@ -34,7 +34,7 @@ Tired of promo texts lighting up your screen, but don't want to delete them? SMS
 - **Intercept log**: records sender, time, body and matched keyword for every suppressed text. View in full, copy, or swipe to delete.
 - **Live updates**: changes in Settings reach SpringBoard instantly, no respring needed. A built-in self-test confirms filtering works end to end.
 
-Entry: Settings → 短信拦截 (SMS Filter).
+Entry: Settings → 短信拦截 (SMS Filter) (see [Screenshots](#截图--screenshots)).
 
 ## Requirements
 
@@ -47,6 +47,10 @@ Entry: Settings → 短信拦截 (SMS Filter).
 Add the repo `https://repo.rusti.cc/ios/` in Sileo / Zebra and pick `SMSFilter (roothide)` or `SMSFilter (rootless)` for your jailbreak. Or [build from source](#从源码构建--build-from-source).
 
 ---
+
+## 截图 / Screenshots
+
+<img src="docs/screenshot.png" width="320" alt="SMSFilter 设置界面">
 
 ## 从源码构建 / Build from Source
 

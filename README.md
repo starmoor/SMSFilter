@@ -2,49 +2,43 @@
 
 [English](#english)
 
-营销短信、退订提醒天天弹横幅、亮屏，可又不想把它们直接删掉？SMSFilter 在系统通知分发层按关键词静默拦截短信通知：不弹横幅、不响铃、不亮屏，短信本身仍以未读状态留在「信息」里，随时可以回看。
+营销短信、退订提醒天天弹横幅、亮屏，可又不想直接删掉？SMSFilter 按关键词静默拦截短信通知——不弹横幅、不响铃、不亮屏，短信本身仍以未读状态留在「信息」里，随时可回看。
 
-## 功能
+## 亮点
 
-- **只拦通知，不动短信**：命中关键词的短信不再提醒，原短信保持未读，不修改 `sms.db`。
-- **关键词管理**：标签云展示，支持批量导入（逗号或换行分隔、自动去重）、点按编辑、一键删除；匹配发件人、副标题与正文，不区分大小写。
-- **拦截记录**：记下每条被拦截短信的发件人、时间、正文和命中的关键词，可查看全文、复制、左滑删除。
-- **即改即生效**：设置页的改动实时同步到 SpringBoard，无需注销；内置模拟拦截测试，一键确认是否正常工作。
+- **只拦通知，不动原短信**：命中规则的短信不再打扰，原短信照常保留未读。
+- **关键词与拦截记录**：支持批量导入关键词，同时匹配发件人与正文；每次拦截自动留档并标注命中的关键词，不怕误拦漏看。
+- **即改即生效**：调整开关或规则无需注销。
 
-入口：系统「设置」→「短信拦截」（见[截图](#截图--screenshots)）。
+设置入口：「设置」→「短信拦截」（见[截图](#截图--screenshots)）。
 
-## 运行环境
+## 兼容环境
 
-- 支持 roothide 与 rootless 越狱。
-- 已测试：iPhone 15 Pro，iOS 17.2，roothide Dopamine 3。
-- 仅注入 SpringBoard，不注入 `imagent` 或「信息」App。
+- roothide / rootless 越狱（已测 iOS 17.2，roothide Dopamine 3）
 
 ## 安装
 
-在 Sileo / Zebra 添加软件源 `https://repo.rusti.cc/ios/`，按越狱类型选择 `SMSFilter (roothide)` 或 `SMSFilter (rootless)`。也可以[从源码构建](#从源码构建--build-from-source)。
+在 Sileo / Zebra 添加源 `https://repo.rusti.cc/ios/`，按越狱类型选择 `SMSFilter (roothide)` 或 `SMSFilter (rootless)`，也可[从源码构建](#从源码构建--build-from-source)。
 
 # English
 
-Tired of promo texts lighting up your screen, but don't want to delete them? SMSFilter silently suppresses SMS notifications that match your keywords at the system notification layer: no banner, no sound, no screen wake. The messages themselves stay unread in Messages, so nothing is lost.
+Tired of promo texts lighting up your screen, but don't want to delete them? SMSFilter silently suppresses matching SMS notifications — no banner, no sound, no screen wake — while keeping the messages unread in Messages.
 
-## Features
+## Highlights
 
-- **Silences notifications, keeps messages**: matching texts never alert you, but stay unread in Messages. `sms.db` is never touched.
-- **Keyword management**: tag-cloud view with bulk import (comma or newline separated, auto-deduplicated), tap to edit, one-tap delete. Matches sender, subtitle and body, case-insensitive.
-- **Intercept log**: records sender, time, body and matched keyword for every suppressed text. View in full, copy, or swipe to delete.
-- **Live updates**: changes in Settings reach SpringBoard instantly, no respring needed. A built-in self-test confirms filtering works end to end.
+- **Silences alerts, keeps messages**: matching texts stay quiet without touching the messages themselves.
+- **Keywords & intercept log**: supports bulk keyword import across sender and body; every suppressed message is logged with its matched keyword so nothing slips through unnoticed.
+- **Instant effect**: toggling rules or switches takes effect immediately without a respring.
 
 Entry: Settings → 短信拦截 (SMS Filter) (see [Screenshots](#截图--screenshots)).
 
-## Requirements
+## Compatibility
 
-- roothide or rootless jailbreak.
-- Tested on iPhone 15 Pro, iOS 17.2, roothide Dopamine 3.
-- Injects into SpringBoard only — not `imagent` or Messages.
+- roothide / rootless jailbreak (tested on iOS 17.2, roothide Dopamine 3)
 
 ## Install
 
-Add the repo `https://repo.rusti.cc/ios/` in Sileo / Zebra and pick `SMSFilter (roothide)` or `SMSFilter (rootless)` for your jailbreak. Or [build from source](#从源码构建--build-from-source).
+Add `https://repo.rusti.cc/ios/` in Sileo / Zebra and pick `SMSFilter (roothide)` or `SMSFilter (rootless)`, or [build from source](#从源码构建--build-from-source).
 
 ---
 

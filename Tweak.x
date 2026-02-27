@@ -178,7 +178,7 @@ dataProviderManager:(id)dpm
 %end
 
 %ctor {
-    gLog = os_log_create("com.sotto", "SpringBoard");
+    gLog = os_log_create("com.starmoor.smsfilter", "SpringBoard");
     STOConfig *config = [STOConfig shared];
 
     [STOConfig addDarwinObserver:NULL

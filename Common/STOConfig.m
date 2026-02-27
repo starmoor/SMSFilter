@@ -1,13 +1,13 @@
 #import "STOConfig.h"
 #import <os/lock.h>
 
-NSString *const kSTOPrefsDomain   = @"com.sotto.prefs";
-NSString *const kSTOLogsDomain    = @"com.sotto.logs";
+NSString *const kSTOPrefsDomain   = @"com.starmoor.smsfilter";
+NSString *const kSTOLogsDomain    = @"com.starmoor.smsfilter.logs";
 NSString *const kSTOUnknownSender = @"未知发件人";
 
-NSString *const kSTOPrefsChangedNotification = @"com.sotto/prefsChanged";
-NSString *const kSTOLogsChangedNotification  = @"com.sotto/logsChanged";
-NSString *const kSTOSelfTestNotification     = @"com.sotto/runSelfTest";
+NSString *const kSTOPrefsChangedNotification = @"com.starmoor.smsfilter/prefsChanged";
+NSString *const kSTOLogsChangedNotification  = @"com.starmoor.smsfilter/logsChanged";
+NSString *const kSTOSelfTestNotification     = @"com.starmoor.smsfilter/runSelfTest";
 
 NSUInteger const kSTOMaxLogCount = 200;
 
@@ -144,7 +144,7 @@ static void STOMigrateLegacyDomains(void) {
         _lock = OS_UNFAIR_LOCK_INIT;
         _enabled = YES;
         _keywords = @[];
-        _logQueue = dispatch_queue_create("com.sotto.logQueue", DISPATCH_QUEUE_SERIAL);
+        _logQueue = dispatch_queue_create("com.starmoor.smsfilter.logQueue", DISPATCH_QUEUE_SERIAL);
         _recentDedup = [NSMutableDictionary dictionary];
         STOMigrateLegacyDomains();
         [self reloadConfig];

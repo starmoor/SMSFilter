@@ -9,8 +9,12 @@ NSString *const kSTOPrefsKeyAllowKeywords = @"allowKeywords";
 
 NSString *const kSTOSpecifierKeyListType  = @"stoListType";
 
+NSString *const kSTODiagStateDomain       = @"com.starmoor.smsfilter.state";
+NSString *const kSTODiagKeySnapshot       = @"snapshot";
+
 NSString *const kSTOPrefsChangedNotification = @"com.starmoor.smsfilter/prefsChanged";
 NSString *const kSTOSelfTestNotification     = @"com.starmoor.smsfilter/runSelfTest";
+NSString *const kSTODumpStateNotification    = @"com.starmoor.smsfilter/dumpState";
 
 // Pre-rename storage domains; migrated once, then removed.
 static NSString *const kLegacyPrefsDomain = @"com.nx.smsfilter";
@@ -111,6 +115,14 @@ static void STOMigrateLegacyDomains(void) {
         [self reloadConfig];
     }
     return self;
+}
+
+#pragma mark - Diagnostic Snapshot
+
++ (void)writeDiagnosticSnapshot:(NSDictionary<NSString *, id> *)snapshot {
+    if (![snapshot isKindOfClass:[NSDictionary class]]) return;
+    STOPrefsSetValue(kSTODiagStateDomain, kSTODiagKeySnapshot, snapshot);
+    STOPrefsSync(kSTODiagStateDomain);
 }
 
 #pragma mark - Darwin Notifications

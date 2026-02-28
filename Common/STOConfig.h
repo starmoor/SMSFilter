@@ -14,9 +14,14 @@ extern NSString *const kSTOPrefsKeyAllowKeywords;
 // UI specifier contract
 extern NSString *const kSTOSpecifierKeyListType;
 
+// Diagnostic state domain & key
+extern NSString *const kSTODiagStateDomain;
+extern NSString *const kSTODiagKeySnapshot;
+
 // Darwin notifications
 extern NSString *const kSTOPrefsChangedNotification;
 extern NSString *const kSTOSelfTestNotification;
+extern NSString *const kSTODumpStateNotification;
 
 typedef NS_ENUM(NSInteger, STORuleListType) {
     STORuleListTypeKeywords = 0, // Block by content/sender substring or /regex/
@@ -73,6 +78,9 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
                  bulletinID:(nullable NSString *)bulletinID;
 - (void)deleteLogWithID:(NSString *)entryID;
 - (void)clearLogs;
+
+// Diagnostic snapshot persistence (via cfprefsd XPC)
++ (void)writeDiagnosticSnapshot:(NSDictionary<NSString *, id> *)snapshot;
 
 // Darwin notification helpers
 + (void)postDarwinNotification:(NSString *)name;

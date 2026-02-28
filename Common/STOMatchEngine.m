@@ -86,6 +86,16 @@ static BOOL STORegexMatchesString(NSRegularExpression *regex, NSString *text) {
     return _action == STOMatchActionBlocked;
 }
 
++ (NSString *)nameForAction:(STOMatchAction)action {
+    switch (action) {
+        case STOMatchActionDisabled:  return @"disabled";
+        case STOMatchActionNoRules:   return @"no_rules";
+        case STOMatchActionAllowed:   return @"allowed";
+        case STOMatchActionBlocked:   return @"blocked";
+        case STOMatchActionUnmatched: return @"unmatched";
+    }
+}
+
 @end
 
 #pragma mark - STOMatchEngine

@@ -16,6 +16,7 @@ typedef NS_ENUM(NSInteger, STOMatchAction) {
 @property (nonatomic, readonly, getter=isBlocked) BOOL blocked;
 
 + (instancetype)resultWithAction:(STOMatchAction)action matchedRule:(nullable NSString *)matchedRule;
++ (NSString *)nameForAction:(STOMatchAction)action;
 @end
 
 @interface STOMatchEngine : NSObject

@@ -19,6 +19,7 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 | `Prefs/entry.plist` | `Preferences` | PreferenceLoader 入口定义（标题「短信拦截」，指向 `SottoPrefs.bundle`） |
 | `Makefile` / `Prefs/Makefile` | 构建期 | Theos 双架构构建脚本（roothide `arm64e` / rootless `arm64`） |
 | `deploy.sh` | 构建期 | roothide 构建、推包、安装并重启 `Preferences` / `SpringBoard` |
+| `scripts/diagnose.sh` | 运维/诊断 | 经 `tools/phone-ssh.py` 一键查看注入状态、运行时快照、配置/日志及远程触发自测 |
 
 ## 2. Hook 清单
 
@@ -45,6 +46,8 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 - **日志域**：`com.starmoor.smsfilter.logs`
   - `entries` (`NSArray<NSDictionary *>`)：拦截记录列表，倒序存储，上限 `200` 条
   - 单条字段：`id`、`timestamp`、`sender`、`body`、`matchedKeyword`、`bulletinID`（可选）、`threadID`（可选）
+- **诊断状态域**：`com.starmoor.smsfilter.state`
+  - `snapshot` (`NSDictionary`)：`SpringBoard` 启动及收到 `dumpState` 通知时写入，包含 `pid`、`startedAt`、`dumpedAt`、`bbServerCaptured`、`enabled`、三类规则数、进程生命周期内拦截/放行/未命中/关闭计数及 `lastDecision`（不含正文隐私）
 - **历史迁移**：`STOConfig` 初始化时自动从旧域名 `com.nx.smsfilter` / `com.nx.smsfilter.logs` 迁移一次（含早期大写键 `Enabled`/`Keywords`），成功后清除旧域名。
 
 ### 跨进程通信（Darwin Notify Center）
@@ -52,7 +55,8 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 | --- | --- | --- | --- |
 | `com.starmoor.smsfilter/prefsChanged` | `Preferences` | `SpringBoard` | 触发 `reloadConfig` 重新编译规则 |
 | `com.starmoor.smsfilter/logsChanged` | `SpringBoard` / `Preferences` | `Preferences` | 刷新主页面计数、日志列表及自测结果弹窗 |
-| `com.starmoor.smsfilter/runSelfTest` | `Preferences` | `SpringBoard` | 构造一条模拟 `BBBulletinRequest` 经 `BBServer` 走真实拦截链路 |
+| `com.starmoor.smsfilter/runSelfTest` | `Preferences` / `diagnose.sh` | `SpringBoard` | 构造一条模拟 `BBBulletinRequest` 经 `BBServer` 走真实拦截链路 |
+| `com.starmoor.smsfilter/dumpState` | `diagnose.sh` | `SpringBoard` | 将当前内存态与决策统计写入 `com.starmoor.smsfilter.state` 并输出 `[Sotto]` 日志 |
 
 ### 系统数据边界
 - **不读写 `sms.db` 等系统短信数据库**：仅在 `SpringBoard` 的 `BBServer` 通知发布环节静默吞掉匹配的通知，原短信由系统正常写入「信息」并保持未读。
@@ -68,6 +72,11 @@ THEOS=~/theos-roothide make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=ro
 
 # 一键编译、推送至真机并重启 Preferences + SpringBoard（roothide）
 ./deploy.sh
+
+# 真机诊断与回归验证
+./scripts/diagnose.sh status     # 查包状态、SpringBoard 存活、运行时快照、配置与最近 5 条拦截
+./scripts/diagnose.sh logs 10m   # 拉取 com.starmoor.smsfilter 最近 10 分钟统一日志
+./scripts/diagnose.sh selftest   # 无 UI 触发模拟拦截并校验日志新增
 ```
 
 > 若本机未在 `~/theos-roothide` 安装 Theos，可通过环境变量 `THEOS=/path/to/theos` 覆盖（`deploy.sh` 会依次探测 `$THEOS` → `~/theos-roothide` → `../../build/tslite/theos`）。

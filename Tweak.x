@@ -1,6 +1,8 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <os/lock.h>
 #import <os/log.h>
+#import <unistd.h>
 #import "Common/STOConfig.h"
 
 @interface BBContent : NSObject
@@ -38,10 +40,86 @@ static unsigned long long const kSelfTestDestinations = 14;
 static __weak BBServer *gBBServer = nil;
 static os_log_t gLog = nil;
 
+// Runtime diagnostic counters (SpringBoard process lifetime)
+static os_unfair_lock gStatsLock = OS_UNFAIR_LOCK_INIT;
+static NSTimeInterval gStartedAt = 0;
+static NSUInteger gBlockedCount = 0;
+static NSUInteger gAllowedCount = 0;
+static NSUInteger gUnmatchedCount = 0;
+static NSUInteger gDisabledCount = 0;
+static NSDictionary<NSString *, id> *gLastDecision = nil;
+
 static inline NSString *STOFirstNonEmpty(NSString *a, NSString *b, NSString *fallback) {
     if (a.length > 0) return a;
     if (b.length > 0) return b;
     return fallback;
+}
+
+static void STORecordDecision(STOMatchResult *result) {
+    NSString *actionName = [STOMatchResult nameForAction:result.action];
+    NSMutableDictionary<NSString *, id> *decision = [NSMutableDictionary dictionaryWithCapacity:3];
+    decision[@"timestamp"] = @([[NSDate date] timeIntervalSince1970]);
+    decision[@"action"]    = actionName;
+    if (result.matchedRule.length > 0) {
+        decision[@"matchedRule"] = result.matchedRule;
+    }
+
+    os_unfair_lock_lock(&gStatsLock);
+    switch (result.action) {
+        case STOMatchActionBlocked:   gBlockedCount++;   break;
+        case STOMatchActionAllowed:   gAllowedCount++;   break;
+        case STOMatchActionDisabled:  gDisabledCount++;  break;
+        case STOMatchActionNoRules:
+        case STOMatchActionUnmatched: gUnmatchedCount++; break;
+    }
+    gLastDecision = [decision copy];
+    os_unfair_lock_unlock(&gStatsLock);
+}
+
+static void STODumpRuntimeState(void) {
+    STOConfig *config = [STOConfig shared];
+    BOOL bbCaptured = (gBBServer != nil);
+
+    os_unfair_lock_lock(&gStatsLock);
+    NSTimeInterval startedAt   = gStartedAt;
+    NSUInteger blockedCount    = gBlockedCount;
+    NSUInteger allowedCount    = gAllowedCount;
+    NSUInteger unmatchedCount  = gUnmatchedCount;
+    NSUInteger disabledCount   = gDisabledCount;
+    NSDictionary *lastDecision = gLastDecision;
+    os_unfair_lock_unlock(&gStatsLock);
+
+    NSMutableDictionary<NSString *, id> *snapshot = [NSMutableDictionary dictionaryWithCapacity:12];
+    snapshot[@"pid"]              = @(getpid());
+    snapshot[@"startedAt"]        = @(startedAt);
+    snapshot[@"dumpedAt"]         = @([[NSDate date] timeIntervalSince1970]);
+    snapshot[@"bbServerCaptured"] = @(bbCaptured);
+    snapshot[@"enabled"]          = @(config.isEnabled);
+    snapshot[@"keywordCount"]     = @(config.keywords.count);
+    snapshot[@"senderRuleCount"]  = @(config.senderRules.count);
+    snapshot[@"allowRuleCount"]   = @(config.allowKeywords.count);
+    snapshot[@"blockedCount"]     = @(blockedCount);
+    snapshot[@"allowedCount"]     = @(allowedCount);
+    snapshot[@"unmatchedCount"]   = @(unmatchedCount);
+    snapshot[@"disabledCount"]    = @(disabledCount);
+    if (lastDecision) {
+        snapshot[@"lastDecision"] = lastDecision;
+    }
+
+    [STOConfig writeDiagnosticSnapshot:[snapshot copy]];
+
+    if (gLog) {
+        os_log_info(gLog, "[Sotto] State snapshot pid=%d bbServer=%d enabled=%d rules=%lu/%lu/%lu blocked=%lu allowed=%lu unmatched=%lu",
+                    getpid(),
+                    bbCaptured,
+                    config.isEnabled,
+                    (unsigned long)config.keywords.count,
+                    (unsigned long)config.senderRules.count,
+                    (unsigned long)config.allowKeywords.count,
+                    (unsigned long)blockedCount,
+                    (unsigned long)allowedCount,
+                    (unsigned long)unmatchedCount);
+    }
 }
 
 static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDOverride) {
@@ -68,7 +146,18 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
                                            subtitle:subtitle
                                             message:message
                                            threadID:bulletin.threadID];
+    STORecordDecision(result);
+
     if (!result.isBlocked) {
+        if (gLog) {
+            if (result.action == STOMatchActionAllowed) {
+                os_log_info(gLog, "[Sotto] Allowed SMS by allowlist=%{public}@", result.matchedRule ?: @"");
+            } else if (result.action == STOMatchActionDisabled) {
+                os_log_info(gLog, "[Sotto] Skipped SMS: filter disabled");
+            } else {
+                os_log_debug(gLog, "[Sotto] Passed SMS: action=%{public}@", [STOMatchResult nameForAction:result.action]);
+            }
+        }
         return NO;
     }
 
@@ -84,7 +173,7 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
                      bulletinID:bid];
 
     if (gLog) {
-        os_log_info(gLog, "Suppressed SMS matched=%{public}@ sender=%{private}@", matched, sender);
+        os_log_info(gLog, "[Sotto] Suppressed SMS matched=%{public}@ sender=%{private}@", matched, sender);
     }
     return YES;
 }
@@ -95,14 +184,14 @@ static void STORunSelfTest(void) {
 
     BBServer *server = gBBServer;
     if (!server) {
-        if (gLog) os_log_error(gLog, "Self-test skipped: BBServer not captured");
+        if (gLog) os_log_error(gLog, "[Sotto] Self-test skipped: BBServer not captured");
         return;
     }
 
     NSString *plainKeyword = [STOMatchEngine firstPlainRuleInRules:config.keywords];
     NSString *plainSender  = plainKeyword ? nil : [STOMatchEngine firstPlainRuleInRules:config.senderRules];
     if (!plainKeyword && !plainSender) {
-        if (gLog) os_log_info(gLog, "Self-test skipped: no plain block rule");
+        if (gLog) os_log_info(gLog, "[Sotto] Self-test skipped: no plain block rule");
         return;
     }
 
@@ -140,7 +229,7 @@ static void STODarwinCallback(CFNotificationCenterRef center,
         STOConfig *config = [STOConfig shared];
         [config reloadConfig];
         if (gLog) {
-            os_log_info(gLog, "Reloaded config: enabled=%d keywords=%lu senders=%lu allow=%lu",
+            os_log_info(gLog, "[Sotto] Reloaded config: enabled=%d keywords=%lu senders=%lu allow=%lu",
                         config.isEnabled,
                         (unsigned long)config.keywords.count,
                         (unsigned long)config.senderRules.count,
@@ -148,6 +237,8 @@ static void STODarwinCallback(CFNotificationCenterRef center,
         }
     } else if ([notifName isEqualToString:kSTOSelfTestNotification]) {
         STORunSelfTest();
+    } else if ([notifName isEqualToString:kSTODumpStateNotification]) {
+        STODumpRuntimeState();
     }
 }
 
@@ -195,6 +286,7 @@ dataProviderManager:(id)dpm
 
 %ctor {
     gLog = os_log_create("com.starmoor.smsfilter", "SpringBoard");
+    gStartedAt = [[NSDate date] timeIntervalSince1970];
     STOConfig *config = [STOConfig shared];
 
     [STOConfig addDarwinObserver:NULL
@@ -205,8 +297,15 @@ dataProviderManager:(id)dpm
                             name:kSTOSelfTestNotification
                         callback:STODarwinCallback
                         coalesce:NO];
+    [STOConfig addDarwinObserver:NULL
+                            name:kSTODumpStateNotification
+                        callback:STODarwinCallback
+                        coalesce:NO];
 
-    os_log_info(gLog, "Sotto initialized (enabled=%d, keywords=%lu, senders=%lu, allow=%lu)",
+    STODumpRuntimeState();
+
+    os_log_info(gLog, "[Sotto] Initialized (pid=%d, enabled=%d, keywords=%lu, senders=%lu, allow=%lu)",
+                getpid(),
                 config.isEnabled,
                 (unsigned long)config.keywords.count,
                 (unsigned long)config.senderRules.count,

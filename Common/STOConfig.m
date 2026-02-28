@@ -125,6 +125,12 @@ static void STOMigrateLegacyDomains(void) {
     STOPrefsSync(kSTODiagStateDomain);
 }
 
++ (nullable NSDictionary<NSString *, id> *)readDiagnosticSnapshot {
+    STOPrefsSync(kSTODiagStateDomain);
+    id obj = STOPrefsCopyValue(kSTODiagStateDomain, kSTODiagKeySnapshot);
+    return [obj isKindOfClass:[NSDictionary class]] ? (NSDictionary<NSString *, id> *)obj : nil;
+}
+
 #pragma mark - Darwin Notifications
 
 + (void)postDarwinNotification:(NSString *)name {

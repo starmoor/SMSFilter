@@ -17,9 +17,10 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 | `Prefs/STOPrefsUI.{h,m}` | `Preferences` | 弹窗、`UITableViewCell` 与 `PSSpecifier` 工厂扩展 |
 | `Prefs/STOPrefsPrivate.h` | `Preferences` | `Preferences.framework` 私有头文件声明 |
 | `Prefs/entry.plist` | `Preferences` | PreferenceLoader 入口定义（标题「短信拦截」，指向 `SottoPrefs.bundle`） |
-| `Makefile` / `Prefs/Makefile` | 构建期 | Theos 双架构构建脚本（roothide `arm64e` / rootless `arm64`） |
+| `Tool/main.m` | CLI (`mobile`) | 真机诊断工具 `sottoctl`（安装至 `/usr/bin/sottoctl`），经 `cfprefsd` + Darwin 通知提供 `status` / `selftest` / `dryrun` JSON 输出 |
+| `Makefile` / `Prefs/Makefile` / `Tool/Makefile` | 构建期 | Theos 双架构构建脚本（roothide `arm64e` / rootless `arm64`） |
 | `deploy.sh` | 构建期 | roothide 构建、推包、安装并重启 `Preferences` / `SpringBoard` |
-| `scripts/diagnose.sh` | 运维/诊断 | 经 `tools/phone-ssh.py` 一键查看注入状态、运行时快照、配置/日志及远程触发自测 |
+| `scripts/diagnose.sh` | 运维/诊断 | 经 `tools/phone-ssh.py` 调用真机 `sottoctl`，一键查状态、跑自测与 dry-run 规则演练 |
 
 ## 2. Hook 清单
 
@@ -74,9 +75,9 @@ THEOS=~/theos-roothide make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=ro
 ./deploy.sh
 
 # 真机诊断与回归验证
-./scripts/diagnose.sh status     # 查包状态、SpringBoard 存活、运行时快照、配置与最近 5 条拦截
-./scripts/diagnose.sh logs 10m   # 拉取 com.starmoor.smsfilter 最近 10 分钟统一日志
-./scripts/diagnose.sh selftest   # 无 UI 触发模拟拦截并校验日志新增
+./scripts/diagnose.sh status              # 查包状态、SpringBoard 存活、运行时快照、配置与最近 5 条拦截
+./scripts/diagnose.sh selftest            # 无 UI 触发模拟拦截并校验日志新增
+./scripts/diagnose.sh dryrun 10690001 '回复TD退订'  # 用当前生效规则演练任意发件人与正文
 ```
 
 > 若本机未在 `~/theos-roothide` 安装 Theos，可通过环境变量 `THEOS=/path/to/theos` 覆盖（`deploy.sh` 会依次探测 `$THEOS` → `~/theos-roothide` → `../../build/tslite/theos`）。

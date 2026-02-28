@@ -81,6 +81,7 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
 
 // Diagnostic snapshot persistence (via cfprefsd XPC)
 + (void)writeDiagnosticSnapshot:(NSDictionary<NSString *, id> *)snapshot;
++ (nullable NSDictionary<NSString *, id> *)readDiagnosticSnapshot;
 
 // Darwin notification helpers
 + (void)postDarwinNotification:(NSString *)name;

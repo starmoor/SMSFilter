@@ -14,7 +14,7 @@ Sotto_FILES = Tweak.x Common/STOConfig.m Common/STOMatchEngine.m Common/STOLogSt
 Sotto_CFLAGS = -fobjc-arc -Wall
 Sotto_FRAMEWORKS = Foundation
 
-SUBPROJECTS += Prefs
+SUBPROJECTS += Prefs Tool
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 include $(THEOS_MAKE_PATH)/aggregate.mk

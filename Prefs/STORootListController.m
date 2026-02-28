@@ -1,10 +1,19 @@
 #import "STORootListController.h"
-#import "STOKeywordsController.h"
+#import "STORulesController.h"
 #import "STOLogsController.h"
 #import "STOPrefsUI.h"
 #import "../Common/STOConfig.h"
 
 static NSTimeInterval const kSelfTestTimeout = 3.0;
+
+static NSString *STOFirstPlainRule(NSArray<NSString *> *rules) {
+    for (NSString *rule in rules) {
+        if (rule.length > 0 && ![STOConfig isRegexRule:rule]) {
+            return rule;
+        }
+    }
+    return nil;
+}
 
 @interface STORootListController ()
 - (void)handleLogsChanged;
@@ -22,7 +31,7 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
 }
 
 @implementation STORootListController {
-    NSString *_pendingTestKeyword;
+    NSString *_pendingTestRule;
 }
 
 - (instancetype)init {
@@ -52,6 +61,19 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
     [self reloadSpecifiers];
 }
 
+- (PSSpecifier *)ruleLinkWithName:(NSString *)name
+                       identifier:(NSString *)identifier
+                           getter:(SEL)getter
+                         listType:(STORuleListType)listType {
+    PSSpecifier *spec = [PSSpecifier sto_linkWithName:name
+                                           identifier:identifier
+                                               target:self
+                                                  get:getter
+                                               detail:[STORulesController class]];
+    [spec setProperty:@(listType) forKey:@"stoListType"];
+    return spec;
+}
+
 - (NSArray *)specifiers {
     if (!_specifiers) {
         _specifiers = @[
@@ -62,19 +84,26 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
                                         get:@selector(readEnabledValue:)
                                         set:@selector(setEnabledValue:specifier:)],
 
-            [PSSpecifier sto_groupWithName:@"规则与记录" footer:nil],
-            [PSSpecifier sto_linkWithName:@"关键词管理"
-                               identifier:@"keywords"
-                                   target:self
-                                      get:@selector(readKeywordsSummary:)
-                                   detail:[STOKeywordsController class]],
+            [PSSpecifier sto_groupWithName:@"规则" footer:@"白名单优先放行；规则用 /正则/ 包裹即启用正则。"],
+            [self ruleLinkWithName:@"拦截关键词"
+                        identifier:@"keywords"
+                            getter:@selector(readKeywordsSummary:)
+                          listType:STORuleListTypeKeywords],
+            [self ruleLinkWithName:@"发件人 / 号段"
+                        identifier:@"senderRules"
+                            getter:@selector(readSendersSummary:)
+                          listType:STORuleListTypeSenders],
+            [self ruleLinkWithName:@"放行白名单"
+                        identifier:@"allowKeywords"
+                            getter:@selector(readAllowSummary:)
+                          listType:STORuleListTypeAllow],
+
+            [PSSpecifier sto_groupWithName:@"记录与诊断" footer:@"发送模拟短信以验证拦截与记录。"],
             [PSSpecifier sto_linkWithName:@"拦截记录"
                                identifier:@"logs"
                                    target:self
                                       get:@selector(readLogsSummary:)
                                    detail:[STOLogsController class]],
-
-            [PSSpecifier sto_groupWithName:@"诊断" footer:@"发送模拟短信以验证拦截与记录。"],
             [PSSpecifier sto_buttonWithName:@"模拟拦截测试"
                                  identifier:@"selfTest"
                                      target:self
@@ -98,6 +127,14 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
     return [NSString stringWithFormat:@"%lu 个", (unsigned long)[STOConfig shared].keywords.count];
 }
 
+- (id)readSendersSummary:(PSSpecifier *)specifier {
+    return [NSString stringWithFormat:@"%lu 个", (unsigned long)[STOConfig shared].senderRules.count];
+}
+
+- (id)readAllowSummary:(PSSpecifier *)specifier {
+    return [NSString stringWithFormat:@"%lu 个", (unsigned long)[STOConfig shared].allowKeywords.count];
+}
+
 - (id)readLogsSummary:(PSSpecifier *)specifier {
     return [NSString stringWithFormat:@"%lu 条", (unsigned long)[[STOConfig shared] logCount]];
 }
@@ -112,32 +149,37 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
         [self sto_showAlert:@"未启用拦截" message:@"请先开启拦截开关。"];
         return;
     }
-    NSString *keyword = config.keywords.firstObject;
-    if (keyword.length == 0) {
-        [self sto_showAlert:@"暂无关键词" message:@"请先添加关键词。"];
+    if (config.keywords.count == 0 && config.senderRules.count == 0) {
+        [self sto_showAlert:@"暂无拦截规则" message:@"请先添加拦截关键词或发件人规则。"];
         return;
     }
-    if (_pendingTestKeyword) return;
+
+    NSString *targetRule = STOFirstPlainRule(config.keywords) ?: STOFirstPlainRule(config.senderRules);
+    if (targetRule.length == 0) {
+        [self sto_showAlert:@"无法自动模拟" message:@"当前仅配置了正则规则，请用实际短信验证。"];
+        return;
+    }
+    if (_pendingTestRule) return;
 
     // Success is signalled by SpringBoard's logsChanged broadcast; silence means the hook didn't fire.
-    _pendingTestKeyword = keyword;
+    _pendingTestRule = targetRule;
     [STOConfig postDarwinNotification:kSTOSelfTestNotification];
 
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSelfTestTimeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || !strongSelf->_pendingTestKeyword) return;
-        strongSelf->_pendingTestKeyword = nil;
-        [strongSelf sto_showAlert:@"测试未命中" message:@"未新增记录，请注销后重试。"];
+        if (!strongSelf || !strongSelf->_pendingTestRule) return;
+        strongSelf->_pendingTestRule = nil;
+        [strongSelf sto_showAlert:@"测试未命中" message:@"未新增记录，请检查白名单或注销后重试。"];
     });
 }
 
 - (void)handleLogsChanged {
     [self reloadSpecifiers];
-    NSString *keyword = _pendingTestKeyword;
-    if (!keyword) return;
-    _pendingTestKeyword = nil;
-    [self sto_showAlert:@"测试通过" message:[NSString stringWithFormat:@"已拦截「%@」并记录。", keyword]];
+    NSString *rule = _pendingTestRule;
+    if (!rule) return;
+    _pendingTestRule = nil;
+    [self sto_showAlert:@"测试通过" message:[NSString stringWithFormat:@"已拦截「%@」并记录。", rule]];
 }
 
 @end

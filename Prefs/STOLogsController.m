@@ -200,7 +200,7 @@ static void STOLogsPageChangedCB(CFNotificationCenterRef center,
 - (void)showDetailForEntry:(STOLogEntry *)entry {
     NSString *fullTime = [STOLogsController formattedTime:entry.timestamp full:YES];
     NSString *body = entry.body.length > 0 ? entry.body : @"(无正文内容)";
-    NSString *msg = [NSString stringWithFormat:@"时间：%@\n命中关键词：%@\n\n%@",
+    NSString *msg = [NSString stringWithFormat:@"时间：%@\n命中规则：%@\n\n%@",
                      fullTime, entry.matchedKeyword, body];
 
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:entry.sender

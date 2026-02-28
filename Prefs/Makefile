@@ -14,7 +14,7 @@ BUNDLE_NAME = SottoPrefs
 SottoPrefs_FILES = \
 	STOPrefsUI.m \
 	STORootListController.m \
-	STOKeywordsController.m \
+	STORulesController.m \
 	STOLogsController.m \
 	../Common/STOConfig.m
 

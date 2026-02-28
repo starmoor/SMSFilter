@@ -64,7 +64,10 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
     }
 
     STOConfig *config = [STOConfig shared];
-    NSString *matched = [config matchedKeywordForSender:title subtitle:subtitle message:message];
+    NSString *matched = [config matchedRuleForSender:title
+                                            subtitle:subtitle
+                                             message:message
+                                            threadID:bulletin.threadID];
     if (matched.length == 0) {
         return NO;
     }
@@ -85,6 +88,15 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
     return YES;
 }
 
+static NSString *STOFirstPlainRule(NSArray<NSString *> *rules) {
+    for (NSString *rule in rules) {
+        if (rule.length > 0 && ![STOConfig isRegexRule:rule]) {
+            return rule;
+        }
+    }
+    return nil;
+}
+
 static void STORunSelfTest(void) {
     STOConfig *config = [STOConfig shared];
     [config reloadConfig];
@@ -95,9 +107,10 @@ static void STORunSelfTest(void) {
         return;
     }
 
-    NSString *keyword = config.keywords.firstObject;
-    if (keyword.length == 0) {
-        if (gLog) os_log_info(gLog, "Self-test skipped: no keywords");
+    NSString *plainKeyword = STOFirstPlainRule(config.keywords);
+    NSString *plainSender  = plainKeyword ? nil : STOFirstPlainRule(config.senderRules);
+    if (!plainKeyword && !plainSender) {
+        if (gLog) os_log_info(gLog, "Self-test skipped: no plain block rule");
         return;
     }
 
@@ -107,10 +120,18 @@ static void STORunSelfTest(void) {
     BBBulletinRequest *req = [[reqClass alloc] init];
     req.sectionID = kMobileSMSSectionID;
     req.publisherBulletinID = [NSString stringWithFormat:@"sotto-test-%@", [[NSUUID UUID] UUIDString]];
-    req.threadID = @"SMS;-;106900000000";
-    req.title = @"106900000000（模拟测试）";
-    req.message = [NSString stringWithFormat:@"【模拟测试】命中关键词「%@」的测试短信。", keyword];
     req.date = [NSDate date];
+
+    if (plainKeyword) {
+        req.threadID = @"SMS;-;106900000000";
+        req.title = @"106900000000（模拟测试）";
+        req.message = [NSString stringWithFormat:@"【模拟测试】命中「%@」的测试短信。", plainKeyword];
+    } else {
+        NSString *testSender = [NSString stringWithFormat:@"%@0000", plainSender];
+        req.threadID = [NSString stringWithFormat:@"SMS;-;%@", testSender];
+        req.title = testSender;
+        req.message = @"【模拟测试】发件人号段拦截测试短信。";
+    }
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         [server publishBulletinRequest:req destinations:kSelfTestDestinations];
@@ -127,8 +148,11 @@ static void STODarwinCallback(CFNotificationCenterRef center,
         STOConfig *config = [STOConfig shared];
         [config reloadConfig];
         if (gLog) {
-            os_log_info(gLog, "Reloaded config: enabled=%d keywords=%lu",
-                        config.isEnabled, (unsigned long)config.keywords.count);
+            os_log_info(gLog, "Reloaded config: enabled=%d keywords=%lu senders=%lu allow=%lu",
+                        config.isEnabled,
+                        (unsigned long)config.keywords.count,
+                        (unsigned long)config.senderRules.count,
+                        (unsigned long)config.allowKeywords.count);
         }
     } else if ([notifName isEqualToString:kSTOSelfTestNotification]) {
         STORunSelfTest();
@@ -190,6 +214,9 @@ dataProviderManager:(id)dpm
                         callback:STODarwinCallback
                         coalesce:NO];
 
-    os_log_info(gLog, "Sotto initialized (enabled=%d, keywords=%lu)",
-                config.isEnabled, (unsigned long)config.keywords.count);
+    os_log_info(gLog, "Sotto initialized (enabled=%d, keywords=%lu, senders=%lu, allow=%lu)",
+                config.isEnabled,
+                (unsigned long)config.keywords.count,
+                (unsigned long)config.senderRules.count,
+                (unsigned long)config.allowKeywords.count);
 }

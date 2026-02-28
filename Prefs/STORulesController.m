@@ -1,11 +1,11 @@
-#import "STOKeywordsController.h"
+#import "STORulesController.h"
 #import "STOPrefsUI.h"
 #import "../Common/STOConfig.h"
 
-typedef NS_ENUM(NSInteger, STOKeywordsSection) {
-    STOKeywordsSectionInput = 0,
-    STOKeywordsSectionList  = 1,
-    STOKeywordsSectionClear = 2,
+typedef NS_ENUM(NSInteger, STORulesSection) {
+    STORulesSectionInput = 0,
+    STORulesSectionList  = 1,
+    STORulesSectionClear = 2,
 };
 
 #pragma mark - Chip View
@@ -25,6 +25,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 - (instancetype)initWithTitle:(NSString *)title
                         index:(NSUInteger)index
                          font:(UIFont *)font
+                    tintColor:(UIColor *)tintColor
                   deleteImage:(UIImage *)deleteImage
                        target:(id)target
                    editAction:(SEL)editAction
@@ -36,20 +37,21 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 - (instancetype)initWithTitle:(NSString *)title
                         index:(NSUInteger)index
                          font:(UIFont *)font
+                    tintColor:(UIColor *)tintColor
                   deleteImage:(UIImage *)deleteImage
                        target:(id)target
                    editAction:(SEL)editAction
                  deleteAction:(SEL)deleteAction {
     self = [super initWithFrame:CGRectZero];
     if (self) {
-        self.backgroundColor = [[UIColor systemBlueColor] colorWithAlphaComponent:0.12];
+        self.backgroundColor = [tintColor colorWithAlphaComponent:0.12];
         self.layer.cornerRadius = kChipHeight / 2.0;
         self.layer.masksToBounds = YES;
 
         _textButton = [UIButton buttonWithType:UIButtonTypeSystem];
         _textButton.tag = (NSInteger)index;
         [_textButton setTitle:title forState:UIControlStateNormal];
-        [_textButton setTitleColor:[UIColor systemBlueColor] forState:UIControlStateNormal];
+        [_textButton setTitleColor:tintColor forState:UIControlStateNormal];
         _textButton.titleLabel.font = font;
         _textButton.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         _textButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
@@ -58,7 +60,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
         _deleteButton = [UIButton buttonWithType:UIButtonTypeSystem];
         _deleteButton.tag = (NSInteger)index;
         [_deleteButton setImage:deleteImage forState:UIControlStateNormal];
-        _deleteButton.tintColor = [[UIColor systemBlueColor] colorWithAlphaComponent:0.55];
+        _deleteButton.tintColor = [tintColor colorWithAlphaComponent:0.55];
         [_deleteButton addTarget:target action:deleteAction forControlEvents:UIControlEventTouchUpInside];
 
         [self addSubview:_textButton];
@@ -80,10 +82,11 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 #pragma mark - Tag Cloud View
 
 @interface STOTagCloudView : UIView
-@property (nonatomic, copy) NSArray<NSString *> *keywords;
-@property (nonatomic, copy, nullable) void (^onEditKeyword)(NSUInteger index);
-@property (nonatomic, copy, nullable) void (^onDeleteKeyword)(NSUInteger index);
-+ (CGFloat)heightForKeywords:(NSArray<NSString *> *)keywords width:(CGFloat)width;
+@property (nonatomic, copy) NSArray<NSString *> *rules;
+@property (nonatomic, strong) UIColor *plainTintColor;
+@property (nonatomic, copy, nullable) void (^onEditRule)(NSUInteger index);
+@property (nonatomic, copy, nullable) void (^onDeleteRule)(NSUInteger index);
++ (CGFloat)heightForRules:(NSArray<NSString *> *)rules width:(CGFloat)width;
 @end
 
 @implementation STOTagCloudView {
@@ -94,23 +97,23 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     return [UIFont systemFontOfSize:14.0 weight:UIFontWeightMedium];
 }
 
-+ (CGFloat)widthForKeyword:(NSString *)keyword maxWidth:(CGFloat)maxWidth {
-    CGFloat textW = ceil([keyword sizeWithAttributes:@{ NSFontAttributeName: [self chipFont] }].width);
++ (CGFloat)widthForRule:(NSString *)rule maxWidth:(CGFloat)maxWidth {
+    CGFloat textW = ceil([rule sizeWithAttributes:@{ NSFontAttributeName: [self chipFont] }].width);
     CGFloat total = kChipLeftPad + textW + 4.0 + kDeleteBtnWidth + kChipRightPad;
     return MIN(total, maxWidth);
 }
 
-+ (CGFloat)layoutKeywords:(NSArray<NSString *> *)keywords
-                    width:(CGFloat)width
-                  visitor:(void (^ _Nullable)(NSUInteger index, CGRect frame))visitor {
-    if (keywords.count == 0) return 52.0;
++ (CGFloat)layoutRules:(NSArray<NSString *> *)rules
+                 width:(CGFloat)width
+               visitor:(void (^ _Nullable)(NSUInteger index, CGRect frame))visitor {
+    if (rules.count == 0) return 52.0;
 
     CGFloat usableW = MAX(width - kTagPaddingX * 2.0, 100.0);
     CGFloat x = kTagPaddingX;
     CGFloat y = kTagPaddingY;
 
-    for (NSUInteger i = 0; i < keywords.count; i++) {
-        CGFloat chipW = [self widthForKeyword:keywords[i] maxWidth:usableW];
+    for (NSUInteger i = 0; i < rules.count; i++) {
+        CGFloat chipW = [self widthForRule:rules[i] maxWidth:usableW];
         if (x > kTagPaddingX && (x - kTagPaddingX) + chipW > usableW) {
             x = kTagPaddingX;
             y += kChipHeight + kTagSpacingY;
@@ -123,21 +126,22 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     return y + kChipHeight + kTagPaddingY;
 }
 
-+ (CGFloat)heightForKeywords:(NSArray<NSString *> *)keywords width:(CGFloat)width {
-    return [self layoutKeywords:keywords width:width visitor:nil];
++ (CGFloat)heightForRules:(NSArray<NSString *> *)rules width:(CGFloat)width {
+    return [self layoutRules:rules width:width visitor:nil];
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
         _chipViews = [NSMutableArray array];
+        _plainTintColor = [UIColor systemBlueColor];
         self.backgroundColor = [UIColor clearColor];
     }
     return self;
 }
 
-- (void)setKeywords:(NSArray<NSString *> *)keywords {
-    _keywords = [keywords copy] ?: @[];
+- (void)setRules:(NSArray<NSString *> *)rules {
+    _rules = [rules copy] ?: @[];
     [self rebuildChips];
 }
 
@@ -151,11 +155,16 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     UIImageSymbolConfiguration *symCfg = [UIImageSymbolConfiguration configurationWithPointSize:12
                                                                                          weight:UIImageSymbolWeightSemibold];
     UIImage *xmarkImg = [UIImage systemImageNamed:@"xmark.circle.fill" withConfiguration:symCfg];
+    UIColor *plainTint = _plainTintColor ?: [UIColor systemBlueColor];
+    UIColor *regexTint = [UIColor systemPurpleColor];
 
-    for (NSUInteger i = 0; i < _keywords.count; i++) {
-        STOChipView *chip = [[STOChipView alloc] initWithTitle:_keywords[i]
+    for (NSUInteger i = 0; i < _rules.count; i++) {
+        NSString *rule = _rules[i];
+        UIColor *tint = [STOConfig isRegexRule:rule] ? regexTint : plainTint;
+        STOChipView *chip = [[STOChipView alloc] initWithTitle:rule
                                                          index:i
                                                           font:font
+                                                     tintColor:tint
                                                    deleteImage:xmarkImg
                                                         target:self
                                                     editAction:@selector(handleEditTap:)
@@ -168,9 +177,9 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    [STOTagCloudView layoutKeywords:_keywords
-                              width:self.bounds.size.width
-                            visitor:^(NSUInteger index, CGRect frame) {
+    [STOTagCloudView layoutRules:_rules
+                           width:self.bounds.size.width
+                         visitor:^(NSUInteger index, CGRect frame) {
         if (index < self->_chipViews.count) {
             self->_chipViews[index].frame = frame;
         }
@@ -178,21 +187,78 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 }
 
 - (void)handleEditTap:(UIButton *)sender {
-    if (self.onEditKeyword) self.onEditKeyword((NSUInteger)sender.tag);
+    if (self.onEditRule) self.onEditRule((NSUInteger)sender.tag);
 }
 
 - (void)handleDeleteTap:(UIButton *)sender {
-    if (self.onDeleteKeyword) self.onDeleteKeyword((NSUInteger)sender.tag);
+    if (self.onDeleteRule) self.onDeleteRule((NSUInteger)sender.tag);
 }
 
 @end
 
-#pragma mark - Keywords Controller
+#pragma mark - Rules Controller
 
-@implementation STOKeywordsController {
+@implementation STORulesController {
     UITableView *_tableView;
     UITextField *_inputField;
-    NSArray<NSString *> *_keywords;
+    NSArray<NSString *> *_rules;
+    STORuleListType _listType;
+}
+
+- (void)syncListTypeFromSpecifier {
+    id val = [self.specifier propertyForKey:@"stoListType"];
+    if ([val respondsToSelector:@selector(integerValue)]) {
+        _listType = (STORuleListType)[val integerValue];
+    }
+}
+
+- (NSString *)pageTitle {
+    switch (_listType) {
+        case STORuleListTypeKeywords: return @"拦截关键词";
+        case STORuleListTypeSenders:  return @"发件人 / 号段";
+        case STORuleListTypeAllow:    return @"放行白名单";
+    }
+}
+
+- (NSString *)inputPlaceholder {
+    switch (_listType) {
+        case STORuleListTypeKeywords: return @"关键词或 /正则/";
+        case STORuleListTypeSenders:  return @"号段前缀或 /正则/，如 1069";
+        case STORuleListTypeAllow:    return @"放行词或 /正则/，如 验证码";
+    }
+}
+
+- (NSString *)batchPlaceholder {
+    switch (_listType) {
+        case STORuleListTypeKeywords: return @"退订, /回[TN]|拒收/, 促销";
+        case STORuleListTypeSenders:  return @"1069, 1068, /^955\\d+/";
+        case STORuleListTypeAllow:    return @"验证码, 取件码, 动态码";
+    }
+}
+
+- (NSString *)listHeaderTitle {
+    NSString *prefix = (_listType == STORuleListTypeAllow) ? @"已配置白名单" : @"已配置规则";
+    return [NSString stringWithFormat:@"%@ (%lu)", prefix, (unsigned long)_rules.count];
+}
+
+- (NSString *)listFooterText {
+    switch (_listType) {
+        case STORuleListTypeKeywords: return @"匹配发件人与正文（忽略大小写）；/正则/ 启用正则。";
+        case STORuleListTypeSenders:  return @"按前缀匹配发件人与号码；/正则/ 启用正则。";
+        case STORuleListTypeAllow:    return @"命中后强制放行，优先于所有拦截规则。";
+    }
+}
+
+- (NSString *)emptyPlaceholderText {
+    switch (_listType) {
+        case STORuleListTypeKeywords: return @"暂无拦截关键词";
+        case STORuleListTypeSenders:  return @"暂无发件人规则";
+        case STORuleListTypeAllow:    return @"暂无白名单";
+    }
+}
+
+- (UIColor *)plainChipTintColor {
+    return (_listType == STORuleListTypeAllow) ? [UIColor systemGreenColor] : [UIColor systemBlueColor];
 }
 
 - (void)loadView {
@@ -211,19 +277,22 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"关键词管理";
+    [self syncListTypeFromSpecifier];
+    self.title = [self pageTitle];
     [self reloadData];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self syncListTypeFromSpecifier];
+    self.title = [self pageTitle];
     [self reloadData];
 }
 
 - (void)reloadData {
     STOConfig *config = [STOConfig shared];
     [config reloadConfig];
-    _keywords = config.keywords;
+    _rules = [config rulesForList:_listType];
     [_tableView reloadData];
 }
 
@@ -233,13 +302,19 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     NSString *text = _inputField.text;
     if (text.length == 0) return;
 
-    BOOL added = [[STOConfig shared] addKeyword:text];
+    NSError *err = nil;
+    BOOL added = [[STOConfig shared] addRule:text toList:_listType error:&err];
+    if (err) {
+        [self sto_showAlert:@"正则语法错误" message:err.localizedDescription];
+        return;
+    }
+
     _inputField.text = @"";
     [_inputField resignFirstResponder];
     [self reloadData];
 
     if (!added) {
-        [self sto_showAlert:@"关键词已存在" message:@"请勿重复添加。"];
+        [self sto_showAlert:@"规则已存在" message:@"请勿重复添加。"];
     }
 }
 
@@ -247,37 +322,50 @@ static CGFloat const kDeleteBtnWidth = 22.0;
     [self sto_promptText:@"批量添加"
                  message:@"用逗号或换行分隔，自动去重。"
              initialText:nil
-             placeholder:@"退订, 促销, 1069"
+             placeholder:[self batchPlaceholder]
              actionTitle:@"添加"
                  handler:^(NSString *text) {
-        NSInteger added = [[STOConfig shared] addKeywordsFromText:text];
+        NSInteger invalid = 0;
+        NSInteger added = [[STOConfig shared] addRulesFromText:text toList:self->_listType invalidCount:&invalid];
         [self reloadData];
-        if (added > 0) {
+        if (added > 0 && invalid > 0) {
             [self sto_showAlert:@"已添加"
-                        message:[NSString stringWithFormat:@"已新增 %ld 个关键词。", (long)added]];
+                        message:[NSString stringWithFormat:@"已新增 %ld 条，跳过 %ld 条无效正则。", (long)added, (long)invalid]];
+        } else if (added > 0) {
+            [self sto_showAlert:@"已添加"
+                        message:[NSString stringWithFormat:@"已新增 %ld 条规则。", (long)added]];
+        } else if (invalid > 0) {
+            [self sto_showAlert:@"未添加"
+                        message:[NSString stringWithFormat:@"%ld 条正则语法无效。", (long)invalid]];
         }
     }];
 }
 
 - (void)presentEditAlertForIndex:(NSUInteger)index {
-    if (index >= _keywords.count) return;
-    [self sto_promptText:@"编辑关键词"
+    if (index >= _rules.count) return;
+    [self sto_promptText:@"编辑规则"
                  message:nil
-             initialText:_keywords[index]
-             placeholder:nil
+             initialText:_rules[index]
+             placeholder:[self inputPlaceholder]
              actionTitle:@"保存"
                  handler:^(NSString *updated) {
-        [[STOConfig shared] replaceKeywordAtIndex:index withKeyword:updated];
+        NSError *err = nil;
+        [[STOConfig shared] replaceRuleAtIndex:index withRule:updated inList:self->_listType error:&err];
+        if (err) {
+            [self sto_showAlert:@"正则语法错误" message:err.localizedDescription];
+            return;
+        }
         [self reloadData];
     }];
 }
 
 - (void)confirmClearAll {
-    [self sto_confirmDestructive:@"清空全部关键词？"
-                         message:@"清空后将停止拦截，无法撤销。"
+    NSString *title = [NSString stringWithFormat:@"清空全部%@？", [self pageTitle]];
+    [self sto_confirmDestructive:title
+                         message:@"清空后无法撤销。"
                      actionTitle:@"清空"
                          handler:^{
-        [[STOConfig shared] clearAllKeywords];
+        [[STOConfig shared] clearRulesForList:self->_listType];
         [self reloadData];
     }];
 }
@@ -290,9 +378,13 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
     UITextField *tf = [[UITextField alloc] init];
     tf.translatesAutoresizingMaskIntoConstraints = NO;
-    tf.placeholder = @"输入关键词";
+    tf.placeholder = [self inputPlaceholder];
     tf.returnKeyType = UIReturnKeyDone;
     tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+    tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    tf.autocorrectionType = UITextAutocorrectionTypeNo;
+    tf.smartQuotesType = UITextSmartQuotesTypeNo;
+    tf.smartDashesType = UITextSmartDashesTypeNo;
     tf.delegate = self;
     _inputField = tf;
 
@@ -326,15 +418,18 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
     STOTagCloudView *cloud = [[STOTagCloudView alloc] initWithFrame:cell.contentView.bounds];
     cloud.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    cloud.keywords = _keywords;
+    cloud.plainTintColor = [self plainChipTintColor];
+    cloud.rules = _rules;
 
     __weak typeof(self) weakSelf = self;
-    cloud.onEditKeyword = ^(NSUInteger idx) {
+    cloud.onEditRule = ^(NSUInteger idx) {
         [weakSelf presentEditAlertForIndex:idx];
     };
-    cloud.onDeleteKeyword = ^(NSUInteger idx) {
-        [[STOConfig shared] removeKeywordAtIndex:idx];
-        [weakSelf reloadData];
+    cloud.onDeleteRule = ^(NSUInteger idx) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [[STOConfig shared] removeRuleAtIndex:idx fromList:strongSelf->_listType];
+        [strongSelf reloadData];
     };
 
     [cell.contentView addSubview:cloud];
@@ -351,43 +446,43 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 #pragma mark - UITableViewDataSource
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return _keywords.count > 0 ? 3 : 2;
+    return _rules.count > 0 ? 3 : 2;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section == STOKeywordsSectionInput ? 2 : 1;
+    return section == STORulesSectionInput ? 2 : 1;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     switch (section) {
-        case STOKeywordsSectionInput:
-            return @"添加关键词";
-        case STOKeywordsSectionList:
-            return [NSString stringWithFormat:@"已配置关键词 (%lu)", (unsigned long)_keywords.count];
+        case STORulesSectionInput:
+            return @"添加规则";
+        case STORulesSectionList:
+            return [self listHeaderTitle];
         default:
             return nil;
     }
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == STOKeywordsSectionList) {
-        return @"匹配发件人与正文（忽略大小写）；点击编辑，点 × 删除。";
+    if (section == STORulesSectionList) {
+        return [self listFooterText];
     }
     return nil;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == STOKeywordsSectionList && _keywords.count > 0) {
+    if (indexPath.section == STORulesSectionList && _rules.count > 0) {
         CGFloat insetW = tableView.bounds.size.width - tableView.layoutMargins.left - tableView.layoutMargins.right;
         if (insetW < 100.0) insetW = tableView.bounds.size.width - 32.0;
-        return [STOTagCloudView heightForKeywords:_keywords width:insetW];
+        return [STOTagCloudView heightForRules:_rules width:insetW];
     }
     return UITableViewAutomaticDimension;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     switch (indexPath.section) {
-        case STOKeywordsSectionInput: {
+        case STORulesSectionInput: {
             if (indexPath.row == 0) return [self makeInputCell];
             UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"ActionCell"]
                 ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"ActionCell"];
@@ -395,12 +490,12 @@ static CGFloat const kDeleteBtnWidth = 22.0;
             cell.textLabel.textColor = [UIColor systemBlueColor];
             return cell;
         }
-        case STOKeywordsSectionList:
-            return _keywords.count > 0
+        case STORulesSectionList:
+            return _rules.count > 0
                 ? [self makeTagCloudCell]
-                : [UITableViewCell sto_placeholderCellWithText:@"暂无关键词"];
+                : [UITableViewCell sto_placeholderCellWithText:[self emptyPlaceholderText]];
         default:
-            return [UITableViewCell sto_destructiveCellWithText:@"清空全部关键词"];
+            return [UITableViewCell sto_destructiveCellWithText:@"清空全部"];
     }
 }
 
@@ -408,9 +503,9 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == STOKeywordsSectionInput && indexPath.row == 1) {
+    if (indexPath.section == STORulesSectionInput && indexPath.row == 1) {
         [self presentBatchAddAlert];
-    } else if (indexPath.section == STOKeywordsSectionClear) {
+    } else if (indexPath.section == STORulesSectionClear) {
         [self confirmClearAll];
     }
 }

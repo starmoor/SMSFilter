@@ -12,6 +12,12 @@ extern NSString *const kSTOSelfTestNotification;
 
 extern NSUInteger const kSTOMaxLogCount;
 
+typedef NS_ENUM(NSInteger, STORuleListType) {
+    STORuleListTypeKeywords = 0, // Block by content/sender substring or /regex/
+    STORuleListTypeSenders  = 1, // Block by sender/number prefix or /regex/
+    STORuleListTypeAllow    = 2, // Force-allow (whitelist) substring or /regex/
+};
+
 @interface STOLogEntry : NSObject
 @property (nonatomic, copy) NSString *entryID;
 @property (nonatomic, copy, nullable) NSString *bulletinID;
@@ -32,20 +38,34 @@ extern NSUInteger const kSTOMaxLogCount;
 // Thread-safe config snapshot accessors
 @property (nonatomic, readonly, getter=isEnabled) BOOL enabled;
 @property (nonatomic, readonly) NSArray<NSString *> *keywords;
+@property (nonatomic, readonly) NSArray<NSString *> *senderRules;
+@property (nonatomic, readonly) NSArray<NSString *> *allowKeywords;
+
+// Rule helpers
++ (BOOL)isRegexRule:(NSString *)rule;
++ (nullable NSError *)validateRule:(NSString *)rule;
 
 // Config mutations (persisted via cfprefsd XPC + Darwin broadcast)
 - (void)setEnabled:(BOOL)enabled;
-- (BOOL)addKeyword:(NSString *)keyword;
-- (NSInteger)addKeywordsFromText:(NSString *)multilineText;
-- (void)removeKeywordAtIndex:(NSUInteger)index;
-- (void)replaceKeywordAtIndex:(NSUInteger)index withKeyword:(NSString *)keyword;
-- (void)clearAllKeywords;
+- (NSArray<NSString *> *)rulesForList:(STORuleListType)listType;
+- (BOOL)addRule:(NSString *)rule toList:(STORuleListType)listType error:(NSError * _Nullable * _Nullable)error;
+- (NSInteger)addRulesFromText:(NSString *)multilineText
+                       toList:(STORuleListType)listType
+                 invalidCount:(NSInteger * _Nullable)invalidCount;
+- (void)removeRuleAtIndex:(NSUInteger)index fromList:(STORuleListType)listType;
+- (BOOL)replaceRuleAtIndex:(NSUInteger)index
+                  withRule:(NSString *)rule
+                    inList:(STORuleListType)listType
+                     error:(NSError * _Nullable * _Nullable)error;
+- (void)clearRulesForList:(STORuleListType)listType;
 - (void)reloadConfig;
 
-// Case-insensitive keyword matching against sender, subtitle, and message body
-- (nullable NSString *)matchedKeywordForSender:(nullable NSString *)sender
-                                      subtitle:(nullable NSString *)subtitle
-                                       message:(nullable NSString *)message;
+// Rule evaluation: allowlist -> sender/prefix rules -> keyword rules.
+// Returns display label of matched block rule, or nil if allowed / unmatched.
+- (nullable NSString *)matchedRuleForSender:(nullable NSString *)sender
+                                   subtitle:(nullable NSString *)subtitle
+                                    message:(nullable NSString *)message
+                                   threadID:(nullable NSString *)threadID;
 
 // Intercept log storage
 - (NSUInteger)logCount;

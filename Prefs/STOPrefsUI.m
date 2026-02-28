@@ -39,6 +39,10 @@
         tf.text = initialText;
         tf.placeholder = placeholder;
         tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+        tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        tf.autocorrectionType = UITextAutocorrectionTypeNo;
+        tf.smartQuotesType = UITextSmartQuotesTypeNo;
+        tf.smartDashesType = UITextSmartDashesTypeNo;
     }];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:actionTitle

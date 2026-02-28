@@ -8,7 +8,7 @@
 
 - **按内容精准拦截**：相比于专注模式，按关键词来进行更准确的拦截，比如验证码和快递提醒照常弹出。
 - **只拦通知，不动原短信**：命中规则的短信不再打扰，原短信照常保留未读。
-- **关键词与拦截记录**：支持批量导入关键词，同时匹配发件人与正文；每次拦截自动留档并标注命中的关键词，不怕误拦漏看。
+- **灵活规则与拦截记录**：支持拦截关键词、发件人/号段、放行白名单及正则表达式（`/正则/`），白名单优先放行；每次拦截自动留档并标注命中规则，不怕误拦漏看。
 
 设置入口：「设置」→「短信拦截」（见[截图](#截图--screenshots)）。
 
@@ -28,7 +28,7 @@ Tired of promo texts lighting up your screen, but don't want to delete them? SMS
 
 - **Content-based filtering**: compared to Focus Mode, keyword matching filters far more accurately — verification codes and delivery alerts still pop up as usual.
 - **Silences alerts, keeps messages**: matching texts stay quiet without touching the messages themselves.
-- **Keywords & intercept log**: supports bulk keyword import across sender and body; every suppressed message is logged with its matched keyword so nothing slips through unnoticed.
+- **Flexible rules & intercept log**: supports keywords, sender/number prefixes, priority allowlists, and regex (`/pattern/`); every suppressed message is logged with its matched rule so nothing slips through unnoticed.
 
 Entry: Settings → 短信拦截 (SMS Filter) (see [Screenshots](#截图--screenshots)).
 

@@ -1,0 +1,81 @@
+# Sotto (SMSFilter) 架构地图
+
+Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默拦截插件：按关键词、发件人/号段与放行白名单（均支持 `/正则/`）拦截 `com.apple.MobileSMS` 通知横幅与提醒，原短信保持未读留在「信息」中，同时将拦截记录持久化供设置页查阅。
+
+## 1. 模块定位表
+
+| 路径 | 运行进程 | 职责 |
+| --- | --- | --- |
+| `Tweak.x` | `SpringBoard` | 注入 `com.apple.springboard`，Hook `BBServer` 拦截短信通知；监听 Darwin 通知重载配置与执行模拟自测 |
+| `Sotto.plist` | `SpringBoard` | ElleKit / Substrate Filter，限定仅注入 `com.apple.springboard` |
+| `Common/STOConfig.{h,m}` | `SpringBoard` + `Preferences` | 共享核心（同时编入 dylib 与 Prefs bundle）：配置持久化、旧域名迁移、规则解析/正则编译/匹配、日志读写与双层去重、Darwin 通知封装 |
+| `Prefs/STORootListController.{h,m}` | `Preferences` | 设置主入口（开关、三类规则计数、拦截记录入口、模拟拦截测试触发与超时反馈） |
+| `Prefs/STORulesController.{h,m}` | `Preferences` | 三类规则管理页（通过 `stoListType` 区分），内含流式标签云 `STOTagCloudView` / `STOChipView`、单条/批量添加、编辑与清空 |
+| `Prefs/STOLogsController.{h,m}` | `Preferences` | 拦截记录列表页（下拉刷新、Darwin 通知自动刷新、查看全文/复制、按 `entryID` 左滑删除与清空） |
+| `Prefs/STOPrefsUI.{h,m}` | `Preferences` | 弹窗、`UITableViewCell` 与 `PSSpecifier` 工厂扩展 |
+| `Prefs/STOPrefsPrivate.h` | `Preferences` | `Preferences.framework` 私有头文件声明 |
+| `Prefs/entry.plist` | `Preferences` | PreferenceLoader 入口定义（标题「短信拦截」，指向 `SottoPrefs.bundle`） |
+| `Makefile` / `Prefs/Makefile` | 构建期 | Theos 双架构构建脚本（roothide `arm64e` / rootless `arm64`） |
+| `deploy.sh` | 构建期 | roothide 构建、推包、安装并重启 `Preferences` / `SpringBoard` |
+
+## 2. Hook 清单
+
+**注入目标**：`com.apple.springboard`（配置于 `Sotto.plist`）
+
+| 类型 | 类 / 符号 | 方法 / 目标 | 用途 |
+| --- | --- | --- | --- |
+| ObjC Hook | `BBServer` | `-initWithQueue:` | 捕获 `BBServer` 弱引用（供模拟自测发通知） |
+| ObjC Hook | `BBServer` | `-initWithQueue:dataProviderManager:syncService:dismissalSyncCache:observerListener:conduitListener:settingsListener:` | 同上（iOS 17 指定初始化入口） |
+| ObjC Hook | `BBServer` | `-publishBulletinRequest:destinations:` | 拦截短信 `BBBulletinRequest` |
+| ObjC Hook | `BBServer` | `-_publishBulletinRequest:forSectionID:forDestinations:` | 拦截带显式 `sectionID` 的内部发布入口 |
+| ObjC Hook | `BBServer` | `-publishBulletin:destinations:` | 拦截已构建的 `BBBulletin` |
+
+> 增删改 Hook 时必须同步更新本表，便于排查与其他 SpringBoard 通知类插件的冲突。
+
+## 3. 数据与通信边界
+
+### 持久化存储（全部通过 `cfprefsd` XPC，不直接写沙盒文件）
+- **配置域**：`com.starmoor.smsfilter`
+  - `enabled` (`BOOL`)：总开关，默认 `YES`
+  - `keywords` (`NSArray<NSString *>`)：正文/发件人拦截关键词或 `/正则/`
+  - `senderRules` (`NSArray<NSString *>`)：发件人/号段前缀或 `/正则/`
+  - `allowKeywords` (`NSArray<NSString *>`)：放行白名单（最高优先级）
+- **日志域**：`com.starmoor.smsfilter.logs`
+  - `entries` (`NSArray<NSDictionary *>`)：拦截记录列表，倒序存储，上限 `200` 条
+  - 单条字段：`id`、`timestamp`、`sender`、`body`、`matchedKeyword`、`bulletinID`（可选）、`threadID`（可选）
+- **历史迁移**：`STOConfig` 初始化时自动从旧域名 `com.nx.smsfilter` / `com.nx.smsfilter.logs` 迁移一次（含早期大写键 `Enabled`/`Keywords`），成功后清除旧域名。
+
+### 跨进程通信（Darwin Notify Center）
+| 通知名 | 发送方 | 接收方 | 作用 |
+| --- | --- | --- | --- |
+| `com.starmoor.smsfilter/prefsChanged` | `Preferences` | `SpringBoard` | 触发 `reloadConfig` 重新编译规则 |
+| `com.starmoor.smsfilter/logsChanged` | `SpringBoard` / `Preferences` | `Preferences` | 刷新主页面计数、日志列表及自测结果弹窗 |
+| `com.starmoor.smsfilter/runSelfTest` | `Preferences` | `SpringBoard` | 构造一条模拟 `BBBulletinRequest` 经 `BBServer` 走真实拦截链路 |
+
+### 系统数据边界
+- **不读写 `sms.db` 等系统短信数据库**：仅在 `SpringBoard` 的 `BBServer` 通知发布环节静默吞掉匹配的通知，原短信由系统正常写入「信息」并保持未读。
+
+## 4. 构建与部署命令
+
+```bash
+# roothide (arm64e，默认)
+THEOS=~/theos-roothide make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+
+# rootless (arm64，自动改写控制文件包名为 com.starmoor.smsfilter.rootless)
+THEOS=~/theos-roothide make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+
+# 一键编译、推送至真机并重启 Preferences + SpringBoard（roothide）
+./deploy.sh
+```
+
+> 若本机未在 `~/theos-roothide` 安装 Theos，可通过环境变量 `THEOS=/path/to/theos` 覆盖（`deploy.sh` 会依次探测 `$THEOS` → `~/theos-roothide` → `../../build/tslite/theos`）。
+
+## 5. 硬红线与暗坑
+
+1. **双目标编译共享源码**：`Common/` 同时编译进 `Sotto.dylib`（SpringBoard）与 `SottoPrefs.bundle`（Preferences）。两个进程内存隔离，任何配置变更必须经 `cfprefsd` 落盘并发送 Darwin 通知同步，不可假设内存单例跨进程共享。
+2. **`BBServer` 多次回调必须双层去重**：同一条短信在 `SpringBoard` 往往依次触发 `publishBulletinRequest:` → `_publishBulletinRequest:...` → `publishBulletin:`，日志写入依赖「内存 5 秒去重 + 持久化前 30 条 `bulletinID` 去重」，不可移除。
+3. **日志按 `entryID` 删除**：`SpringBoard` 可能在用户浏览记录期间前置插入新记录，左滑删除必须按 `entryID` 查找而非按行号删除。
+4. **正则容错不能拖垮 SpringBoard**：规则编译失败（非法正则）时必须安全跳过而非抛异常，避免导致 `SpringBoard` 反复崩溃进入安全模式。
+5. **自测 destination 掩码**：`Tweak.x` 中 `kSelfTestDestinations = 14` 在 iOS 17 上验证可用（具体位含义未逐一逆向），升级大版本系统若自测失效需优先排查此值。
+6. **发件人归一化**：发件人/号段匹配会剥离空白、连字符、括号及 Unicode 双向控制符，并额外生成去掉 `+86` 前缀的候选串；修改发件人匹配逻辑时需保留双向控制符清理（iOS 电话号码字符串常带隐形方向字符）。
+7. **roothide 重启命令**：重启桌面用 `killall SpringBoard`（返回非 0 属正常，随后用 `killall -0 SpringBoard` 验活），勿用 `ldrestart`。

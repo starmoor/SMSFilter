@@ -6,15 +6,6 @@
 
 static NSTimeInterval const kSelfTestTimeout = 3.0;
 
-static NSString *STOFirstPlainRule(NSArray<NSString *> *rules) {
-    for (NSString *rule in rules) {
-        if (rule.length > 0 && ![STOConfig isRegexRule:rule]) {
-            return rule;
-        }
-    }
-    return nil;
-}
-
 @interface STORootListController ()
 - (void)handleLogsChanged;
 @end
@@ -70,7 +61,7 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
                                                target:self
                                                   get:getter
                                                detail:[STORulesController class]];
-    [spec setProperty:@(listType) forKey:@"stoListType"];
+    [spec setProperty:@(listType) forKey:kSTOSpecifierKeyListType];
     return spec;
 }
 
@@ -154,7 +145,8 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
         return;
     }
 
-    NSString *targetRule = STOFirstPlainRule(config.keywords) ?: STOFirstPlainRule(config.senderRules);
+    NSString *targetRule = [STOMatchEngine firstPlainRuleInRules:config.keywords]
+                        ?: [STOMatchEngine firstPlainRuleInRules:config.senderRules];
     if (targetRule.length == 0) {
         [self sto_showAlert:@"无法自动模拟" message:@"当前仅配置了正则规则，请用实际短信验证。"];
         return;

@@ -10,7 +10,7 @@ endif
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Sotto
-Sotto_FILES = Tweak.x Common/STOConfig.m
+Sotto_FILES = Tweak.x Common/STOConfig.m Common/STOMatchEngine.m Common/STOLogStore.m
 Sotto_CFLAGS = -fobjc-arc -Wall
 Sotto_FRAMEWORKS = Foundation
 

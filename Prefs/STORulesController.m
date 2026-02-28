@@ -206,7 +206,7 @@ static CGFloat const kDeleteBtnWidth = 22.0;
 }
 
 - (void)syncListTypeFromSpecifier {
-    id val = [self.specifier propertyForKey:@"stoListType"];
+    id val = [self.specifier propertyForKey:kSTOSpecifierKeyListType];
     if ([val respondsToSelector:@selector(integerValue)]) {
         _listType = (STORuleListType)[val integerValue];
     }

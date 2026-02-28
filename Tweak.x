@@ -64,14 +64,15 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
     }
 
     STOConfig *config = [STOConfig shared];
-    NSString *matched = [config matchedRuleForSender:title
-                                            subtitle:subtitle
-                                             message:message
-                                            threadID:bulletin.threadID];
-    if (matched.length == 0) {
+    STOMatchResult *result = [config evaluateSender:title
+                                           subtitle:subtitle
+                                            message:message
+                                           threadID:bulletin.threadID];
+    if (!result.isBlocked) {
         return NO;
     }
 
+    NSString *matched = result.matchedRule ?: @"";
     NSString *sender = STOFirstNonEmpty(title, subtitle, kSTOUnknownSender);
     NSString *body   = STOFirstNonEmpty(message, subtitle, @"");
     NSString *bid    = STOFirstNonEmpty(bulletin.publisherBulletinID, bulletin.bulletinID, nil);
@@ -88,15 +89,6 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
     return YES;
 }
 
-static NSString *STOFirstPlainRule(NSArray<NSString *> *rules) {
-    for (NSString *rule in rules) {
-        if (rule.length > 0 && ![STOConfig isRegexRule:rule]) {
-            return rule;
-        }
-    }
-    return nil;
-}
-
 static void STORunSelfTest(void) {
     STOConfig *config = [STOConfig shared];
     [config reloadConfig];
@@ -107,8 +99,8 @@ static void STORunSelfTest(void) {
         return;
     }
 
-    NSString *plainKeyword = STOFirstPlainRule(config.keywords);
-    NSString *plainSender  = plainKeyword ? nil : STOFirstPlainRule(config.senderRules);
+    NSString *plainKeyword = [STOMatchEngine firstPlainRuleInRules:config.keywords];
+    NSString *plainSender  = plainKeyword ? nil : [STOMatchEngine firstPlainRuleInRules:config.senderRules];
     if (!plainKeyword && !plainSender) {
         if (gLog) os_log_info(gLog, "Self-test skipped: no plain block rule");
         return;

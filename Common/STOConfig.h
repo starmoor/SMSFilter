@@ -1,35 +1,28 @@
 #import <Foundation/Foundation.h>
+#import "STOMatchEngine.h"
+#import "STOLogStore.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
+// Storage domains & keys
 extern NSString *const kSTOPrefsDomain;
-extern NSString *const kSTOLogsDomain;
-extern NSString *const kSTOUnknownSender;
+extern NSString *const kSTOPrefsKeyEnabled;
+extern NSString *const kSTOPrefsKeyKeywords;
+extern NSString *const kSTOPrefsKeySenderRules;
+extern NSString *const kSTOPrefsKeyAllowKeywords;
 
+// UI specifier contract
+extern NSString *const kSTOSpecifierKeyListType;
+
+// Darwin notifications
 extern NSString *const kSTOPrefsChangedNotification;
-extern NSString *const kSTOLogsChangedNotification;
 extern NSString *const kSTOSelfTestNotification;
-
-extern NSUInteger const kSTOMaxLogCount;
 
 typedef NS_ENUM(NSInteger, STORuleListType) {
     STORuleListTypeKeywords = 0, // Block by content/sender substring or /regex/
     STORuleListTypeSenders  = 1, // Block by sender/number prefix or /regex/
     STORuleListTypeAllow    = 2, // Force-allow (whitelist) substring or /regex/
 };
-
-@interface STOLogEntry : NSObject
-@property (nonatomic, copy) NSString *entryID;
-@property (nonatomic, copy, nullable) NSString *bulletinID;
-@property (nonatomic, assign) NSTimeInterval timestamp;
-@property (nonatomic, copy) NSString *sender;
-@property (nonatomic, copy) NSString *body;
-@property (nonatomic, copy) NSString *matchedKeyword;
-@property (nonatomic, copy, nullable) NSString *threadID;
-
-- (NSDictionary<NSString *, id> *)toDictionary;
-+ (nullable instancetype)fromDictionary:(NSDictionary *)dict;
-@end
 
 @interface STOConfig : NSObject
 
@@ -41,7 +34,7 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
 @property (nonatomic, readonly) NSArray<NSString *> *senderRules;
 @property (nonatomic, readonly) NSArray<NSString *> *allowKeywords;
 
-// Rule helpers
+// Rule helper proxies
 + (BOOL)isRegexRule:(NSString *)rule;
 + (nullable NSError *)validateRule:(NSString *)rule;
 
@@ -61,13 +54,16 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
 - (void)reloadConfig;
 
 // Rule evaluation: allowlist -> sender/prefix rules -> keyword rules.
-// Returns display label of matched block rule, or nil if allowed / unmatched.
+- (STOMatchResult *)evaluateSender:(nullable NSString *)sender
+                          subtitle:(nullable NSString *)subtitle
+                           message:(nullable NSString *)message
+                          threadID:(nullable NSString *)threadID;
 - (nullable NSString *)matchedRuleForSender:(nullable NSString *)sender
                                    subtitle:(nullable NSString *)subtitle
                                     message:(nullable NSString *)message
                                    threadID:(nullable NSString *)threadID;
 
-// Intercept log storage
+// Intercept log storage (delegated to STOLogStore)
 - (NSUInteger)logCount;
 - (NSArray<STOLogEntry *> *)loadLogs;
 - (void)appendLogWithSender:(nullable NSString *)sender

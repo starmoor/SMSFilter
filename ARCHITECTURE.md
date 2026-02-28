@@ -8,7 +8,9 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 | --- | --- | --- |
 | `Tweak.x` | `SpringBoard` | 注入 `com.apple.springboard`，Hook `BBServer` 拦截短信通知；监听 Darwin 通知重载配置与执行模拟自测 |
 | `Sotto.plist` | `SpringBoard` | ElleKit / Substrate Filter，限定仅注入 `com.apple.springboard` |
-| `Common/STOConfig.{h,m}` | `SpringBoard` + `Preferences` | 共享核心（同时编入 dylib 与 Prefs bundle）：配置持久化、旧域名迁移、规则解析/正则编译/匹配、日志读写与双层去重、Darwin 通知封装 |
+| `Common/STOConfig.{h,m}` | `SpringBoard` + `Preferences` | 配置持久化（`cfprefsd`）、显式契约常量、旧域名迁移、Darwin 通知封装，并作为引擎与日志存储的线程安全门面 |
+| `Common/STOMatchEngine.{h,m}` | `SpringBoard` + `Preferences` | 不可变规则快照：规则校验、批量切分、正则编译、发件人归一化与结构化评估（`STOMatchResult`） |
+| `Common/STOLogStore.{h,m}` | `SpringBoard` + `Preferences` | `STOLogEntry` 序列化契约、拦截日志串行读写、内存 5s + 持久化前 30 条 `bulletinID` 双层去重 |
 | `Prefs/STORootListController.{h,m}` | `Preferences` | 设置主入口（开关、三类规则计数、拦截记录入口、模拟拦截测试触发与超时反馈） |
 | `Prefs/STORulesController.{h,m}` | `Preferences` | 三类规则管理页（通过 `stoListType` 区分），内含流式标签云 `STOTagCloudView` / `STOChipView`、单条/批量添加、编辑与清空 |
 | `Prefs/STOLogsController.{h,m}` | `Preferences` | 拦截记录列表页（下拉刷新、Darwin 通知自动刷新、查看全文/复制、按 `entryID` 左滑删除与清空） |

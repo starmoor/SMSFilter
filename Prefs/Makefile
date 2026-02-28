@@ -16,7 +16,9 @@ SottoPrefs_FILES = \
 	STORootListController.m \
 	STORulesController.m \
 	STOLogsController.m \
-	../Common/STOConfig.m
+	../Common/STOConfig.m \
+	../Common/STOMatchEngine.m \
+	../Common/STOLogStore.m
 
 SottoPrefs_FRAMEWORKS = Foundation UIKit
 SottoPrefs_PRIVATE_FRAMEWORKS = Preferences

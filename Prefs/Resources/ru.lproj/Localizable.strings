@@ -1,0 +1,4 @@
+"ABOUT_TITLE" = "О твике";
+"ABOUT_MESSAGE_FORMAT" = "Версия: %@\nАвтор: %@\nЛицензия: %@\nGitHub: %@";
+"ABOUT_OPEN_GITHUB" = "Открыть GitHub";
+"ABOUT_OK" = "ОК";

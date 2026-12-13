@@ -1,0 +1,4 @@
+"ABOUT_TITLE" = "About";
+"ABOUT_MESSAGE_FORMAT" = "Version: %@\nAuthor: %@\nLicense: %@\nGitHub: %@";
+"ABOUT_OPEN_GITHUB" = "Open GitHub";
+"ABOUT_OK" = "OK";

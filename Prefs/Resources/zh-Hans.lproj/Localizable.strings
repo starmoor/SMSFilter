@@ -1,0 +1,4 @@
+"ABOUT_TITLE" = "关于";
+"ABOUT_MESSAGE_FORMAT" = "版本：%@\n作者：%@\n许可协议：%@\nGitHub：%@";
+"ABOUT_OPEN_GITHUB" = "打开 GitHub";
+"ABOUT_OK" = "好";

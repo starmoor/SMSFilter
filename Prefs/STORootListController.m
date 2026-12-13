@@ -5,6 +5,16 @@
 #import "../Common/STOConfig.h"
 
 static NSTimeInterval const kSelfTestTimeout = 3.0;
+static NSString *const kSMSFilterName    = @"SMSFilter";
+static NSString *const kSMSFilterVersion = @"1.1.0";
+static NSString *const kSMSFilterAuthor  = @"starmoor";
+static NSString *const kSMSFilterLicense = @"MIT";
+static NSString *const kSMSFilterGitHub  = @"https://github.com/starmoor/SMSFilter";
+
+static NSString *STOLocalizedString(NSString *key) {
+    NSBundle *bundle = [NSBundle bundleForClass:[STORootListController class]];
+    return NSLocalizedStringFromTableInBundle(key, @"Localizable", bundle, nil);
+}
 
 @interface STORootListController ()
 - (void)handleLogsChanged;
@@ -99,6 +109,20 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
                                  identifier:@"selfTest"
                                      target:self
                                      action:@selector(runSelfTest:)],
+
+            [PSSpecifier sto_groupWithName:nil footer:nil],
+            ({
+                PSSpecifier *aboutSpec = [PSSpecifier preferenceSpecifierNamed:STOLocalizedString(@"ABOUT_TITLE")
+                                                                        target:self
+                                                                           set:NULL
+                                                                           get:@selector(readAboutVersion:)
+                                                                        detail:Nil
+                                                                          cell:PSLinkCell
+                                                                          edit:Nil];
+                aboutSpec.identifier = @"about";
+                aboutSpec.buttonAction = @selector(showAbout:);
+                aboutSpec;
+            }),
         ];
     }
     return _specifiers;
@@ -128,6 +152,15 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
 
 - (id)readLogsSummary:(PSSpecifier *)specifier {
     return [NSString stringWithFormat:@"%lu 条", (unsigned long)[[STOConfig shared] logCount]];
+}
+
+- (NSString *)currentVersion {
+    NSBundle *bundle = [NSBundle bundleForClass:[self class]];
+    return bundle.infoDictionary[@"CFBundleShortVersionString"] ?: kSMSFilterVersion;
+}
+
+- (id)readAboutVersion:(PSSpecifier *)specifier {
+    return [NSString stringWithFormat:@"v%@", [self currentVersion]];
 }
 
 #pragma mark - Actions
@@ -172,6 +205,29 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
     if (!rule) return;
     _pendingTestRule = nil;
     [self sto_showAlert:@"测试通过" message:[NSString stringWithFormat:@"已拦截「%@」并记录。", rule]];
+}
+
+- (void)showAbout:(PSSpecifier *)specifier {
+    NSString *message = [NSString stringWithFormat:STOLocalizedString(@"ABOUT_MESSAGE_FORMAT"),
+                         [self currentVersion],
+                         kSMSFilterAuthor,
+                         kSMSFilterLicense,
+                         kSMSFilterGitHub];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:kSMSFilterName
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:STOLocalizedString(@"ABOUT_OPEN_GITHUB")
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        NSURL *url = [NSURL URLWithString:kSMSFilterGitHub];
+        if (url) {
+            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        }
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:STOLocalizedString(@"ABOUT_OK")
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 @end

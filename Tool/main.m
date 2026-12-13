@@ -1,6 +1,12 @@
 #import <Foundation/Foundation.h>
 #import "../Common/STOConfig.h"
 
+static NSString *const kSMSFilterName    = @"SMSFilter";
+static NSString *const kSMSFilterVersion = @"1.1.0";
+static NSString *const kSMSFilterAuthor  = @"starmoor";
+static NSString *const kSMSFilterLicense = @"MIT";
+static NSString *const kSMSFilterGitHub  = @"https://github.com/starmoor/SMSFilter";
+
 static void PrintJSON(id obj) {
     NSError *err = nil;
     NSData *data = [NSJSONSerialization dataWithJSONObject:obj
@@ -105,12 +111,26 @@ static int CmdDryRun(NSString *sender, NSString *body) {
     return 0;
 }
 
+static int CmdAbout(void) {
+    printf("%s %s\n"
+           "Author: %s\n"
+           "License: %s\n"
+           "GitHub: %s\n",
+           kSMSFilterName.UTF8String,
+           kSMSFilterVersion.UTF8String,
+           kSMSFilterAuthor.UTF8String,
+           kSMSFilterLicense.UTF8String,
+           kSMSFilterGitHub.UTF8String);
+    return 0;
+}
+
 static void PrintUsage(void) {
     fprintf(stderr,
             "Usage: smsfilterctl <command> [args]\n"
             "  status [limit]          Dump SpringBoard runtime snapshot, config, and recent logs (default 5)\n"
             "  selftest                Trigger SpringBoard self-test and verify intercept log\n"
-            "  dryrun <sender> <body>  Evaluate a simulated SMS against current live rules\n");
+            "  dryrun <sender> <body>  Evaluate a simulated SMS against current live rules\n"
+            "  about, --version, -v    Show version and project information\n");
 }
 
 int main(int argc, const char *argv[]) {
@@ -136,6 +156,11 @@ int main(int argc, const char *argv[]) {
                 [parts addObject:[NSString stringWithUTF8String:argv[i]]];
             }
             return CmdDryRun(sender, [parts componentsJoinedByString:@" "]);
+        } else if ([cmd isEqualToString:@"about"] ||
+                   [cmd isEqualToString:@"version"] ||
+                   [cmd isEqualToString:@"--version"] ||
+                   [cmd isEqualToString:@"-v"]) {
+            return CmdAbout();
         }
         PrintUsage();
         return 2;

@@ -9,15 +9,15 @@ endif
 
 include $(THEOS)/makefiles/common.mk
 
-TOOL_NAME = sottoctl
-sottoctl_FILES = \
+TOOL_NAME = smsfilterctl
+smsfilterctl_FILES = \
 	main.m \
 	../Common/STOConfig.m \
 	../Common/STOMatchEngine.m \
 	../Common/STOLogStore.m
-sottoctl_FRAMEWORKS = Foundation
-sottoctl_CFLAGS = -fobjc-arc -Wall
-sottoctl_CODESIGN_FLAGS = -Sentitlements.plist
-sottoctl_INSTALL_PATH = /usr/bin
+smsfilterctl_FRAMEWORKS = Foundation
+smsfilterctl_CFLAGS = -fobjc-arc -Wall
+smsfilterctl_CODESIGN_FLAGS = -Sentitlements.plist
+smsfilterctl_INSTALL_PATH = /usr/bin
 
 include $(THEOS_MAKE_PATH)/tool.mk

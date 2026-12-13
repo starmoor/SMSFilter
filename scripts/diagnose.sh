@@ -26,12 +26,12 @@ case "$CMD" in
             fi
         "
         echo ""
-        echo "==> Runtime Snapshot, Config & Recent Logs (sottoctl status ${LIMIT})"
-        python3 "$SSH_TOOL" exec "sottoctl status ${LIMIT}"
+        echo "==> Runtime Snapshot, Config & Recent Logs (smsfilterctl status ${LIMIT})"
+        python3 "$SSH_TOOL" exec "smsfilterctl status ${LIMIT}"
         ;;
     selftest)
-        echo "==> Running SpringBoard self-test (sottoctl selftest)"
-        python3 "$SSH_TOOL" exec "sottoctl selftest"
+        echo "==> Running SpringBoard self-test (smsfilterctl selftest)"
+        python3 "$SSH_TOOL" exec "smsfilterctl selftest"
         ;;
     dryrun)
         if [[ $# -lt 3 ]]; then
@@ -44,7 +44,7 @@ case "$CMD" in
         # Quote safely for remote zsh
         Q_SENDER="${(q)SENDER}"
         Q_BODY="${(q)BODY}"
-        python3 "$SSH_TOOL" exec "sottoctl dryrun ${Q_SENDER} ${Q_BODY}"
+        python3 "$SSH_TOOL" exec "smsfilterctl dryrun ${Q_SENDER} ${Q_BODY}"
         ;;
     *)
         echo "Usage: $0 {status [limit]|selftest|dryrun <sender> <body>}" >&2

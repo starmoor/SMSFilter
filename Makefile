@@ -9,10 +9,10 @@ endif
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = Sotto
-Sotto_FILES = Tweak.x Common/STOConfig.m Common/STOMatchEngine.m Common/STOLogStore.m
-Sotto_CFLAGS = -fobjc-arc -Wall
-Sotto_FRAMEWORKS = Foundation
+TWEAK_NAME = SMSFilter
+SMSFilter_FILES = Tweak.x Common/STOConfig.m Common/STOMatchEngine.m Common/STOLogStore.m
+SMSFilter_CFLAGS = -fobjc-arc -Wall
+SMSFilter_FRAMEWORKS = Foundation
 
 SUBPROJECTS += Prefs Tool
 

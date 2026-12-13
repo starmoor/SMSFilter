@@ -107,7 +107,7 @@ static int CmdDryRun(NSString *sender, NSString *body) {
 
 static void PrintUsage(void) {
     fprintf(stderr,
-            "Usage: sottoctl <command> [args]\n"
+            "Usage: smsfilterctl <command> [args]\n"
             "  status [limit]          Dump SpringBoard runtime snapshot, config, and recent logs (default 5)\n"
             "  selftest                Trigger SpringBoard self-test and verify intercept log\n"
             "  dryrun <sender> <body>  Evaluate a simulated SMS against current live rules\n");

@@ -109,7 +109,7 @@ static void STODumpRuntimeState(void) {
     [STOConfig writeDiagnosticSnapshot:[snapshot copy]];
 
     if (gLog) {
-        os_log_info(gLog, "[Sotto] State snapshot pid=%d bbServer=%d enabled=%d rules=%lu/%lu/%lu blocked=%lu allowed=%lu unmatched=%lu",
+        os_log_info(gLog, "[SMSFilter] State snapshot pid=%d bbServer=%d enabled=%d rules=%lu/%lu/%lu blocked=%lu allowed=%lu unmatched=%lu",
                     getpid(),
                     bbCaptured,
                     config.isEnabled,
@@ -151,11 +151,11 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
     if (!result.isBlocked) {
         if (gLog) {
             if (result.action == STOMatchActionAllowed) {
-                os_log_info(gLog, "[Sotto] Allowed SMS by allowlist=%{public}@", result.matchedRule ?: @"");
+                os_log_info(gLog, "[SMSFilter] Allowed SMS by allowlist=%{public}@", result.matchedRule ?: @"");
             } else if (result.action == STOMatchActionDisabled) {
-                os_log_info(gLog, "[Sotto] Skipped SMS: filter disabled");
+                os_log_info(gLog, "[SMSFilter] Skipped SMS: filter disabled");
             } else {
-                os_log_debug(gLog, "[Sotto] Passed SMS: action=%{public}@", [STOMatchResult nameForAction:result.action]);
+                os_log_debug(gLog, "[SMSFilter] Passed SMS: action=%{public}@", [STOMatchResult nameForAction:result.action]);
             }
         }
         return NO;
@@ -173,7 +173,7 @@ static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDO
                      bulletinID:bid];
 
     if (gLog) {
-        os_log_info(gLog, "[Sotto] Suppressed SMS matched=%{public}@ sender=%{private}@", matched, sender);
+        os_log_info(gLog, "[SMSFilter] Suppressed SMS matched=%{public}@ sender=%{private}@", matched, sender);
     }
     return YES;
 }
@@ -184,14 +184,14 @@ static void STORunSelfTest(void) {
 
     BBServer *server = gBBServer;
     if (!server) {
-        if (gLog) os_log_error(gLog, "[Sotto] Self-test skipped: BBServer not captured");
+        if (gLog) os_log_error(gLog, "[SMSFilter] Self-test skipped: BBServer not captured");
         return;
     }
 
     NSString *plainKeyword = [STOMatchEngine firstPlainRuleInRules:config.keywords];
     NSString *plainSender  = plainKeyword ? nil : [STOMatchEngine firstPlainRuleInRules:config.senderRules];
     if (!plainKeyword && !plainSender) {
-        if (gLog) os_log_info(gLog, "[Sotto] Self-test skipped: no plain block rule");
+        if (gLog) os_log_info(gLog, "[SMSFilter] Self-test skipped: no plain block rule");
         return;
     }
 
@@ -200,7 +200,7 @@ static void STORunSelfTest(void) {
 
     BBBulletinRequest *req = [[reqClass alloc] init];
     req.sectionID = kMobileSMSSectionID;
-    req.publisherBulletinID = [NSString stringWithFormat:@"sotto-test-%@", [[NSUUID UUID] UUIDString]];
+    req.publisherBulletinID = [NSString stringWithFormat:@"smsfilter-test-%@", [[NSUUID UUID] UUIDString]];
     req.date = [NSDate date];
 
     if (plainKeyword) {
@@ -229,7 +229,7 @@ static void STODarwinCallback(CFNotificationCenterRef center,
         STOConfig *config = [STOConfig shared];
         [config reloadConfig];
         if (gLog) {
-            os_log_info(gLog, "[Sotto] Reloaded config: enabled=%d keywords=%lu senders=%lu allow=%lu",
+            os_log_info(gLog, "[SMSFilter] Reloaded config: enabled=%d keywords=%lu senders=%lu allow=%lu",
                         config.isEnabled,
                         (unsigned long)config.keywords.count,
                         (unsigned long)config.senderRules.count,
@@ -304,7 +304,7 @@ dataProviderManager:(id)dpm
 
     STODumpRuntimeState();
 
-    os_log_info(gLog, "[Sotto] Initialized (pid=%d, enabled=%d, keywords=%lu, senders=%lu, allow=%lu)",
+    os_log_info(gLog, "[SMSFilter] Initialized (pid=%d, enabled=%d, keywords=%lu, senders=%lu, allow=%lu)",
                 getpid(),
                 config.isEnabled,
                 (unsigned long)config.keywords.count,

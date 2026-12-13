@@ -9,9 +9,9 @@ endif
 
 include $(THEOS)/makefiles/common.mk
 
-BUNDLE_NAME = SottoPrefs
+BUNDLE_NAME = SMSFilterPrefs
 
-SottoPrefs_FILES = \
+SMSFilterPrefs_FILES = \
 	STOPrefsUI.m \
 	STORootListController.m \
 	STORulesController.m \
@@ -20,13 +20,13 @@ SottoPrefs_FILES = \
 	../Common/STOMatchEngine.m \
 	../Common/STOLogStore.m
 
-SottoPrefs_FRAMEWORKS = Foundation UIKit
-SottoPrefs_PRIVATE_FRAMEWORKS = Preferences
-SottoPrefs_INSTALL_PATH = /Library/PreferenceBundles
-SottoPrefs_CFLAGS = -fobjc-arc -Wall
+SMSFilterPrefs_FRAMEWORKS = Foundation UIKit
+SMSFilterPrefs_PRIVATE_FRAMEWORKS = Preferences
+SMSFilterPrefs_INSTALL_PATH = /Library/PreferenceBundles
+SMSFilterPrefs_CFLAGS = -fobjc-arc -Wall
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 
 internal-stage::
-	$(ECHO_NOTHING)mkdir -p $(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/PreferenceLoader/Preferences$(ECHO_END)
-	$(ECHO_NOTHING)cp entry.plist $(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/PreferenceLoader/Preferences/SottoPrefs.plist$(ECHO_END)
+	$(ECHO_NOTHING)mkdir -p $(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences$(ECHO_END)
+	$(ECHO_NOTHING)cp entry.plist $(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences/SMSFilterPrefs.plist$(ECHO_END)

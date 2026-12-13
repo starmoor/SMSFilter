@@ -1,13 +1,13 @@
-# Sotto (SMSFilter) 架构地图
+# SMSFilter 架构地图
 
-Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默拦截插件：按关键词、发件人/号段与放行白名单（均支持 `/正则/`）拦截 `com.apple.MobileSMS` 通知横幅与提醒，原短信保持未读留在「信息」中，同时将拦截记录持久化供设置页查阅。
+SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键词、发件人/号段与放行白名单（均支持 `/正则/`）拦截 `com.apple.MobileSMS` 通知横幅与提醒，原短信保持未读留在「信息」中，同时将拦截记录持久化供设置页查阅。
 
 ## 1. 模块定位表
 
 | 路径 | 运行进程 | 职责 |
 | --- | --- | --- |
 | `Tweak.x` | `SpringBoard` | 注入 `com.apple.springboard`，Hook `BBServer` 拦截短信通知；监听 Darwin 通知重载配置与执行模拟自测 |
-| `Sotto.plist` | `SpringBoard` | ElleKit / Substrate Filter，限定仅注入 `com.apple.springboard` |
+| `SMSFilter.plist` | `SpringBoard` | ElleKit / Substrate Filter，限定仅注入 `com.apple.springboard` |
 | `Common/STOConfig.{h,m}` | `SpringBoard` + `Preferences` | 配置持久化（`cfprefsd`）、显式契约常量、旧域名迁移、Darwin 通知封装，并作为引擎与日志存储的线程安全门面 |
 | `Common/STOMatchEngine.{h,m}` | `SpringBoard` + `Preferences` | 不可变规则快照：规则校验、批量切分、正则编译、发件人归一化与结构化评估（`STOMatchResult`） |
 | `Common/STOLogStore.{h,m}` | `SpringBoard` + `Preferences` | `STOLogEntry` 序列化契约、拦截日志串行读写、内存 5s + 持久化前 30 条 `bulletinID` 双层去重 |
@@ -16,15 +16,15 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 | `Prefs/STOLogsController.{h,m}` | `Preferences` | 拦截记录列表页（下拉刷新、Darwin 通知自动刷新、查看全文/复制、按 `entryID` 左滑删除与清空） |
 | `Prefs/STOPrefsUI.{h,m}` | `Preferences` | 弹窗、`UITableViewCell` 与 `PSSpecifier` 工厂扩展 |
 | `Prefs/STOPrefsPrivate.h` | `Preferences` | `Preferences.framework` 私有头文件声明 |
-| `Prefs/entry.plist` | `Preferences` | PreferenceLoader 入口定义（标题「短信拦截」，指向 `SottoPrefs.bundle`） |
-| `Tool/main.m` | CLI (`mobile`) | 真机诊断工具 `sottoctl`（安装至 `/usr/bin/sottoctl`），经 `cfprefsd` + Darwin 通知提供 `status` / `selftest` / `dryrun` JSON 输出 |
+| `Prefs/entry.plist` | `Preferences` | PreferenceLoader 入口定义（标题「短信拦截」，指向 `SMSFilterPrefs.bundle`） |
+| `Tool/main.m` | CLI (`mobile`) | 真机诊断工具 `smsfilterctl`（安装至 `/usr/bin/smsfilterctl`），经 `cfprefsd` + Darwin 通知提供 `status` / `selftest` / `dryrun` JSON 输出 |
 | `Makefile` / `Prefs/Makefile` / `Tool/Makefile` | 构建期 | Theos 双架构构建脚本（roothide `arm64e` / rootless `arm64`） |
 | `deploy.sh` | 构建期 | roothide 构建、推包、安装并重启 `Preferences` / `SpringBoard` |
-| `scripts/diagnose.sh` | 运维/诊断 | 经 `tools/phone-ssh.py` 调用真机 `sottoctl`，一键查状态、跑自测与 dry-run 规则演练 |
+| `scripts/diagnose.sh` | 运维/诊断 | 经 `tools/phone-ssh.py` 调用真机 `smsfilterctl`，一键查状态、跑自测与 dry-run 规则演练 |
 
 ## 2. Hook 清单
 
-**注入目标**：`com.apple.springboard`（配置于 `Sotto.plist`）
+**注入目标**：`com.apple.springboard`（配置于 `SMSFilter.plist`）
 
 | 类型 | 类 / 符号 | 方法 / 目标 | 用途 |
 | --- | --- | --- | --- |
@@ -57,7 +57,7 @@ Sotto（对外包名 `SMSFilter`）是一个 iOS SpringBoard 短信通知静默�
 | `com.starmoor.smsfilter/prefsChanged` | `Preferences` | `SpringBoard` | 触发 `reloadConfig` 重新编译规则 |
 | `com.starmoor.smsfilter/logsChanged` | `SpringBoard` / `Preferences` | `Preferences` | 刷新主页面计数、日志列表及自测结果弹窗 |
 | `com.starmoor.smsfilter/runSelfTest` | `Preferences` / `diagnose.sh` | `SpringBoard` | 构造一条模拟 `BBBulletinRequest` 经 `BBServer` 走真实拦截链路 |
-| `com.starmoor.smsfilter/dumpState` | `diagnose.sh` | `SpringBoard` | 将当前内存态与决策统计写入 `com.starmoor.smsfilter.state` 并输出 `[Sotto]` 日志 |
+| `com.starmoor.smsfilter/dumpState` | `diagnose.sh` | `SpringBoard` | 将当前内存态与决策统计写入 `com.starmoor.smsfilter.state` 并输出 `[SMSFilter]` 日志 |
 
 ### 系统数据边界
 - **不读写 `sms.db` 等系统短信数据库**：仅在 `SpringBoard` 的 `BBServer` 通知发布环节静默吞掉匹配的通知，原短信由系统正常写入「信息」并保持未读。
@@ -84,7 +84,7 @@ THEOS=~/theos-roothide make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=ro
 
 ## 5. 硬红线与暗坑
 
-1. **双目标编译共享源码**：`Common/` 同时编译进 `Sotto.dylib`（SpringBoard）与 `SottoPrefs.bundle`（Preferences）。两个进程内存隔离，任何配置变更必须经 `cfprefsd` 落盘并发送 Darwin 通知同步，不可假设内存单例跨进程共享。
+1. **双目标编译共享源码**：`Common/` 同时编译进 `SMSFilter.dylib`（SpringBoard）与 `SMSFilterPrefs.bundle`（Preferences）。两个进程内存隔离，任何配置变更必须经 `cfprefsd` 落盘并发送 Darwin 通知同步，不可假设内存单例跨进程共享。
 2. **`BBServer` 多次回调必须双层去重**：同一条短信在 `SpringBoard` 往往依次触发 `publishBulletinRequest:` → `_publishBulletinRequest:...` → `publishBulletin:`，日志写入依赖「内存 5 秒去重 + 持久化前 30 条 `bulletinID` 去重」，不可移除。
 3. **日志按 `entryID` 删除**：`SpringBoard` 可能在用户浏览记录期间前置插入新记录，左滑删除必须按 `entryID` 查找而非按行号删除。
 4. **正则容错不能拖垮 SpringBoard**：规则编译失败（非法正则）时必须安全跳过而非抛异常，避免导致 `SpringBoard` 反复崩溃进入安全模式。

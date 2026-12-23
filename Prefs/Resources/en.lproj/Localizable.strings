@@ -1,3 +1,5 @@
+"MASTER_FOOTER" = "Silently suppresses matching alerts while keeping messages unread; blocks Class 0 flash SMS pop-ups.";
+"BLOCK_CLASS0_TITLE" = "Block Class 0 Flash SMS";
 "ABOUT_TITLE" = "About";
 "ABOUT_MESSAGE_FORMAT" = "Version: %@\nAuthor: %@\nLicense: %@\nGitHub: %@";
 "ABOUT_OPEN_GITHUB" = "Open GitHub";

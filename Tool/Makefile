@@ -14,7 +14,8 @@ smsfilterctl_FILES = \
 	main.m \
 	../Common/STOConfig.m \
 	../Common/STOMatchEngine.m \
-	../Common/STOLogStore.m
+	../Common/STOLogStore.m \
+	../Common/STOClass0Filter.m
 smsfilterctl_FRAMEWORKS = Foundation
 smsfilterctl_CFLAGS = -fobjc-arc -Wall
 smsfilterctl_CODESIGN_FLAGS = -Sentitlements.plist

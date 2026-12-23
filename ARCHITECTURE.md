@@ -10,6 +10,7 @@ SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键�
 | `SMSFilter.plist` | `SpringBoard` | ElleKit / Substrate Filter，限定仅注入 `com.apple.springboard` |
 | `Common/STOConfig.{h,m}` | `SpringBoard` + `Preferences` | 配置持久化（`cfprefsd`）、显式契约常量、旧域名迁移、Darwin 通知封装，并作为引擎与日志存储的线程安全门面 |
 | `Common/STOMatchEngine.{h,m}` | `SpringBoard` + `Preferences` | 不可变规则快照：规则校验、批量切分、正则编译、发件人归一化与结构化评估（`STOMatchResult`） |
+| `Common/STOClass0Filter.{h,m}` | `SpringBoard` + `CLI` | Class 0 闪信定义匹配（`CTNotifyUIService` / `STKClass0SMSViewController`）、开关评估与发件人/正文安全提取 |
 | `Common/STOLogStore.{h,m}` | `SpringBoard` + `Preferences` | `STOLogEntry` 序列化契约、拦截日志串行读写、内存 5s + 持久化前 30 条 `bulletinID` 双层去重 |
 | `Prefs/STORootListController.{h,m}` | `Preferences` | 设置主入口（开关、三类规则计数、拦截记录入口、模拟拦截测试触发与超时反馈） |
 | `Prefs/STORulesController.{h,m}` | `Preferences` | 三类规则管理页（通过 `stoListType` 区分），内含流式标签云 `STOTagCloudView` / `STOChipView`、单条/批量添加、编辑与清空 |
@@ -33,8 +34,9 @@ SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键�
 | ObjC Hook | `BBServer` | `-publishBulletinRequest:destinations:` | 拦截短信 `BBBulletinRequest` |
 | ObjC Hook | `BBServer` | `-_publishBulletinRequest:forSectionID:forDestinations:` | 拦截带显式 `sectionID` 的内部发布入口 |
 | ObjC Hook | `BBServer` | `-publishBulletin:destinations:` | 拦截已构建的 `BBBulletin` |
+| ObjC Hook | `SBRemoteAlertHandleServer` | `-initWithSessionManager:` | 捕获 `SBRemoteAlertHandleServer` 弱引用，供 Class 0 模拟自测使用 |
 | ObjC Hook | `SBRemoteAlertHandleServer` | `-createRemoteAlertHandleContextWithDefinition:configurationContext:` | 拦截 `com.apple.CTNotifyUIService` / `STKClass0SMSViewController` 远程弹窗创建，屏蔽 Class 0 闪信 |
-| ObjC Hook | `SBRemoteAlertHandleServer` | `-remoteAlertHandleContextsForDefinition:allowsCreationValue:configurationContext:` | 同上，覆盖 lookup/create 路径 |
+| ObjC Hook | `SBRemoteAlertHandleServer` | `-remoteAlertHandleContextsForDefinition:allowsCreationValue:configurationContext:` | 同上，仅在 `allowsCreationValue` 为真时拦截创建请求，只读查询透传 |
 | ObjC Hook | `SBRemoteTransientOverlaySession` | `-activateWithContext:` | 兜底拦截已创建的 Class 0 闪信会话并立即 `invalidate` |
 
 > 增删改 Hook 时必须同步更新本表，便于排查与其他 SpringBoard 通知类插件的冲突。
@@ -61,7 +63,9 @@ SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键�
 | `com.starmoor.smsfilter/prefsChanged` | `Preferences` | `SpringBoard` | 触发 `reloadConfig` 重新编译规则 |
 | `com.starmoor.smsfilter/logsChanged` | `SpringBoard` / `Preferences` | `Preferences` | 刷新主页面计数、日志列表及自测结果弹窗 |
 | `com.starmoor.smsfilter/runSelfTest` | `Preferences` / `diagnose.sh` | `SpringBoard` | 构造一条模拟 `BBBulletinRequest` 经 `BBServer` 走真实拦截链路 |
+| `com.starmoor.smsfilter/runClass0SelfTest` | `smsfilterctl` / `diagnose.sh` | `SpringBoard` | 构造模拟 Class 0 `SBSRemoteAlertDefinition` 走真实 `SBRemoteAlertHandleServer` 拦截链路（仅在总开关与 Class 0 开关均开启时执行） |
 | `com.starmoor.smsfilter/dumpState` | `diagnose.sh` | `SpringBoard` | 将当前内存态与决策统计写入 `com.starmoor.smsfilter.state` 并输出 `[SMSFilter]` 日志 |
+| `com.starmoor.smsfilter/resetStats` | `smsfilterctl` / `diagnose.sh` | `SpringBoard` | 清零 `SpringBoard` 进程内决策计数并刷新快照 |
 
 ### 系统数据边界
 - **不读写 `sms.db` 等系统短信数据库**：仅在 `SpringBoard` 的 `BBServer` 通知发布环节静默吞掉匹配的通知，原短信由系统正常写入「信息」并保持未读。

@@ -22,7 +22,9 @@ extern NSString *const kSTODiagKeySnapshot;
 // Darwin notifications
 extern NSString *const kSTOPrefsChangedNotification;
 extern NSString *const kSTOSelfTestNotification;
+extern NSString *const kSTOClass0SelfTestNotification;
 extern NSString *const kSTODumpStateNotification;
+extern NSString *const kSTOResetStatsNotification;
 
 typedef NS_ENUM(NSInteger, STORuleListType) {
     STORuleListTypeKeywords = 0, // Block by content/sender substring or /regex/

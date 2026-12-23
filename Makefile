@@ -10,7 +10,7 @@ endif
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = SMSFilter
-SMSFilter_FILES = Tweak.x Common/STOConfig.m Common/STOMatchEngine.m Common/STOLogStore.m
+SMSFilter_FILES = Tweak.x Common/STOConfig.m Common/STOMatchEngine.m Common/STOLogStore.m Common/STOClass0Filter.m
 SMSFilter_CFLAGS = -fobjc-arc -Wall
 SMSFilter_FRAMEWORKS = Foundation
 

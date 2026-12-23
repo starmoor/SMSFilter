@@ -1,3 +1,5 @@
+"MASTER_FOOTER" = "静默拦截命中通知并保留未读；Class 0 闪信弹窗将直接屏蔽。";
+"BLOCK_CLASS0_TITLE" = "屏蔽 Class 0 闪信";
 "ABOUT_TITLE" = "关于";
 "ABOUT_MESSAGE_FORMAT" = "版本：%@\n作者：%@\n许可协议：%@\nGitHub：%@";
 "ABOUT_OPEN_GITHUB" = "打开 GitHub";

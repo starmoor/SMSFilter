@@ -78,13 +78,13 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
 - (NSArray *)specifiers {
     if (!_specifiers) {
         _specifiers = @[
-            [PSSpecifier sto_groupWithName:nil footer:@"静默拦截命中通知并保留未读；Class 0 闪信弹窗将直接屏蔽。"],
+            [PSSpecifier sto_groupWithName:nil footer:STOLocalizedString(@"MASTER_FOOTER")],
             [PSSpecifier sto_switchWithName:@"启用短信拦截"
                                  identifier:@"enabled"
                                      target:self
                                         get:@selector(readEnabledValue:)
                                         set:@selector(setEnabledValue:specifier:)],
-            [PSSpecifier sto_switchWithName:@"屏蔽 Class 0 闪信"
+            [PSSpecifier sto_switchWithName:STOLocalizedString(@"BLOCK_CLASS0_TITLE")
                                  identifier:@"blockClass0SMS"
                                      target:self
                                         get:@selector(readBlockClass0Value:)

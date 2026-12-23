@@ -13,9 +13,11 @@ NSString *const kSTOSpecifierKeyListType  = @"stoListType";
 NSString *const kSTODiagStateDomain       = @"com.starmoor.smsfilter.state";
 NSString *const kSTODiagKeySnapshot       = @"snapshot";
 
-NSString *const kSTOPrefsChangedNotification = @"com.starmoor.smsfilter/prefsChanged";
-NSString *const kSTOSelfTestNotification     = @"com.starmoor.smsfilter/runSelfTest";
-NSString *const kSTODumpStateNotification    = @"com.starmoor.smsfilter/dumpState";
+NSString *const kSTOPrefsChangedNotification   = @"com.starmoor.smsfilter/prefsChanged";
+NSString *const kSTOSelfTestNotification       = @"com.starmoor.smsfilter/runSelfTest";
+NSString *const kSTOClass0SelfTestNotification = @"com.starmoor.smsfilter/runClass0SelfTest";
+NSString *const kSTODumpStateNotification      = @"com.starmoor.smsfilter/dumpState";
+NSString *const kSTOResetStatsNotification     = @"com.starmoor.smsfilter/resetStats";
 
 // Pre-rename storage domains; migrated once, then removed.
 static NSString *const kLegacyPrefsDomain = @"com.nx.smsfilter";

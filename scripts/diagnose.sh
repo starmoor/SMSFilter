@@ -33,6 +33,23 @@ case "$CMD" in
         echo "==> Running SpringBoard self-test (smsfilterctl selftest)"
         python3 "$SSH_TOOL" exec "smsfilterctl selftest"
         ;;
+    selftest-class0)
+        echo "==> Running SpringBoard Class 0 self-test (smsfilterctl selftest-class0)"
+        python3 "$SSH_TOOL" exec "smsfilterctl selftest-class0"
+        ;;
+    set)
+        if [[ $# -lt 3 ]]; then
+            echo "Usage: $0 set <enabled|blockClass0SMS> <on|off>" >&2
+            exit 2
+        fi
+        Q_KEY="${(q)2}"
+        Q_VAL="${(q)3}"
+        python3 "$SSH_TOOL" exec "smsfilterctl set ${Q_KEY} ${Q_VAL}"
+        ;;
+    reset-stats)
+        echo "==> Resetting SpringBoard runtime stats (smsfilterctl reset-stats)"
+        python3 "$SSH_TOOL" exec "smsfilterctl reset-stats"
+        ;;
     dryrun)
         if [[ $# -lt 3 ]]; then
             echo "Usage: $0 dryrun <sender> <body>" >&2
@@ -47,7 +64,7 @@ case "$CMD" in
         python3 "$SSH_TOOL" exec "smsfilterctl dryrun ${Q_SENDER} ${Q_BODY}"
         ;;
     *)
-        echo "Usage: $0 {status [limit]|selftest|dryrun <sender> <body>}" >&2
+        echo "Usage: $0 {status [limit]|selftest|selftest-class0|set <key> <on|off>|reset-stats|dryrun <sender> <body>}" >&2
         exit 2
         ;;
 esac

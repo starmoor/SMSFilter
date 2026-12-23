@@ -1,3 +1,5 @@
+"MASTER_FOOTER" = "Тихо скрывает совпавшие уведомления, оставляя сообщения непрочитанными; блокирует всплывающие Class 0 SMS.";
+"BLOCK_CLASS0_TITLE" = "Блокировать Class 0 SMS";
 "ABOUT_TITLE" = "О твике";
 "ABOUT_MESSAGE_FORMAT" = "Версия: %@\nАвтор: %@\nЛицензия: %@\nGitHub: %@";
 "ABOUT_OPEN_GITHUB" = "Открыть GitHub";

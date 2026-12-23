@@ -1,6 +1,9 @@
 "MASTER_FOOTER" = "Silently suppresses matching alerts while keeping messages unread.";
-"RULES_FOOTER" = "Allowlist takes priority; wrap rules in /regex/ to match by regex; Class 0 flash SMS pop-ups are blocked regardless of allowlist.";
-"BLOCK_CLASS0_TITLE" = "Block Class 0 Flash SMS";
+"RULES_FOOTER" = "Allowlist takes priority; wrap rules in /regex/ to match by regex. Class 0 flash SMS defaults to matching rules to avoid missing urgent alerts, or can be set to block all.";
+"CLASS0_TITLE" = "Class 0 Flash SMS";
+"CLASS0_MODE_OFF" = "Off";
+"CLASS0_MODE_RULES" = "Match Rules";
+"CLASS0_MODE_ALL" = "Block All";
 "ABOUT_TITLE" = "About";
 "ABOUT_MESSAGE_FORMAT" = "Version: %@\nAuthor: %@\nLicense: %@\nGitHub: %@";
 "ABOUT_OPEN_GITHUB" = "Open GitHub";

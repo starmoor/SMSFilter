@@ -29,11 +29,11 @@ static NSDictionary *FetchSnapshot(void) {
 
 static NSDictionary *CurrentConfigDict(STOConfig *config) {
     return @{
-        @"enabled":        @(config.isEnabled),
-        @"blockClass0SMS": @(config.blockClass0SMS),
-        @"keywords":       config.keywords,
-        @"senderRules":    config.senderRules,
-        @"allowKeywords":  config.allowKeywords,
+        @"enabled":       @(config.isEnabled),
+        @"class0Mode":    [STOClass0Filter nameForMode:config.class0Mode],
+        @"keywords":      config.keywords,
+        @"senderRules":   config.senderRules,
+        @"allowKeywords": config.allowKeywords,
     };
 }
 
@@ -120,12 +120,22 @@ static int CmdSelfTestClass0(void) {
     STOConfig *config = [STOConfig shared];
     [config reloadConfig];
 
-    if (!config.isEnabled || !config.blockClass0SMS) {
+    if (!config.isEnabled || config.class0Mode == STOClass0FilterModeOff) {
         PrintJSON(@{
             @"status":          @"FAIL",
             @"reason":          !config.isEnabled
                                     ? @"master switch (enabled) is OFF"
-                                    : @"blockClass0SMS switch is OFF",
+                                    : @"class0Mode is off",
+            @"runtimeSnapshot": FetchSnapshot(),
+        });
+        return 1;
+    }
+    if (config.class0Mode == STOClass0FilterModeMatchRules &&
+        ![STOMatchEngine firstPlainRuleInRules:config.keywords] &&
+        ![STOMatchEngine firstPlainRuleInRules:config.senderRules]) {
+        PrintJSON(@{
+            @"status":          @"FAIL",
+            @"reason":          @"class0Mode is rules but no plain (non-regex) keyword or sender rule is configured",
             @"runtimeSnapshot": FetchSnapshot(),
         });
         return 1;
@@ -142,7 +152,7 @@ static int CmdSelfTestClass0(void) {
         NSArray<STOLogEntry *> *after = [config loadLogs];
         if (after.count > 0 &&
             ![after.firstObject.entryID isEqualToString:beforeID] &&
-            [after.firstObject.matchedKeyword isEqualToString:kSTOClass0MatchedRule]) {
+            [after.firstObject.matchedKeyword hasPrefix:kSTOClass0MatchedRule]) {
             matched = after.firstObject;
             break;
         }
@@ -183,22 +193,59 @@ static BOOL ParseBoolArg(NSString *raw, BOOL *outValue) {
 }
 
 static int CmdSet(NSString *key, NSString *rawValue) {
-    BOOL boolVal = NO;
-    if (!ParseBoolArg(rawValue, &boolVal)) {
-        PrintJSON(@{ @"status": @"ERROR", @"reason": @"invalid boolean value; use on/off, true/false, or 1/0" });
+    STOConfig *config = [STOConfig shared];
+    [config reloadConfig];
+
+    if ([key isEqualToString:@"enabled"]) {
+        BOOL boolVal = NO;
+        if (!ParseBoolArg(rawValue, &boolVal)) {
+            PrintJSON(@{ @"status": @"ERROR", @"reason": @"invalid boolean value; use on/off, true/false, or 1/0" });
+            return 2;
+        }
+        [config setEnabled:boolVal];
+    } else if ([key isEqualToString:@"class0Mode"]) {
+        STOClass0FilterMode mode = STOClass0FilterModeMatchRules;
+        if (![STOClass0Filter parseModeName:rawValue outMode:&mode]) {
+            PrintJSON(@{ @"status": @"ERROR", @"reason": @"invalid class0Mode; use off, rules, or all" });
+            return 2;
+        }
+        [config setClass0Mode:mode];
+    } else {
+        PrintJSON(@{ @"status": @"ERROR", @"reason": @"unknown key; supported keys: enabled, class0Mode" });
+        return 2;
+    }
+
+    usleep(200000);
+    PrintJSON(@{
+        @"status": @"OK",
+        @"config": CurrentConfigDict(config),
+    });
+    return 0;
+}
+
+static int CmdAddRule(NSString *listName, NSString *rule) {
+    STORuleListType listType;
+    NSString *lower = [listName lowercaseString];
+    if ([lower isEqualToString:@"keywords"] || [lower isEqualToString:@"keyword"]) {
+        listType = STORuleListTypeKeywords;
+    } else if ([lower isEqualToString:@"senders"] || [lower isEqualToString:@"sender"]) {
+        listType = STORuleListTypeSenders;
+    } else if ([lower isEqualToString:@"allow"] || [lower isEqualToString:@"allowlist"]) {
+        listType = STORuleListTypeAllow;
+    } else {
+        PrintJSON(@{ @"status": @"ERROR", @"reason": @"unknown list; use keywords, senders, or allow" });
         return 2;
     }
 
     STOConfig *config = [STOConfig shared];
     [config reloadConfig];
-
-    if ([key isEqualToString:@"enabled"]) {
-        [config setEnabled:boolVal];
-    } else if ([key isEqualToString:@"blockClass0SMS"]) {
-        [config setBlockClass0SMS:boolVal];
-    } else {
-        PrintJSON(@{ @"status": @"ERROR", @"reason": @"unknown key; supported keys: enabled, blockClass0SMS" });
-        return 2;
+    NSError *err = nil;
+    if (![config addRule:rule toList:listType error:&err]) {
+        PrintJSON(@{
+            @"status": @"ERROR",
+            @"reason": err.localizedDescription ?: @"failed to add rule (duplicate or invalid)",
+        });
+        return 1;
     }
 
     usleep(200000);
@@ -254,13 +301,14 @@ static int CmdAbout(void) {
 static void PrintUsage(void) {
     fprintf(stderr,
             "Usage: smsfilterctl <command> [args]\n"
-            "  status [limit]                    Dump SpringBoard runtime snapshot, config, and recent logs (default 5)\n"
-            "  selftest                          Trigger SpringBoard SMS self-test and verify intercept log\n"
-            "  selftest-class0                   Trigger SpringBoard Class 0 SMS self-test and verify intercept log\n"
-            "  set <enabled|blockClass0SMS> <v>  Toggle a boolean setting (on/off, true/false, 1/0)\n"
-            "  reset-stats                       Reset SpringBoard in-memory decision counters\n"
-            "  dryrun <sender> <body>            Evaluate a simulated SMS against current live rules\n"
-            "  about, --version, -v              Show version and project information\n");
+            "  status [limit]                        Dump SpringBoard runtime snapshot, config, and recent logs (default 5)\n"
+            "  selftest                              Trigger SpringBoard SMS self-test and verify intercept log\n"
+            "  selftest-class0                       Trigger SpringBoard Class 0 SMS self-test and verify intercept log\n"
+            "  set <enabled|class0Mode> <value>      Update enabled (on/off) or class0Mode (off/rules/all)\n"
+            "  add-rule <keywords|senders|allow> <r> Add a rule to the specified rule list\n"
+            "  reset-stats                           Reset SpringBoard in-memory decision counters\n"
+            "  dryrun <sender> <body>                Evaluate a simulated SMS against current live rules\n"
+            "  about, --version, -v                  Show version and project information\n");
 }
 
 int main(int argc, const char *argv[]) {
@@ -284,6 +332,17 @@ int main(int argc, const char *argv[]) {
             }
             return CmdSet([NSString stringWithUTF8String:argv[2]],
                           [NSString stringWithUTF8String:argv[3]]);
+        } else if ([cmd isEqualToString:@"add-rule"]) {
+            if (argc < 4) {
+                PrintUsage();
+                return 2;
+            }
+            NSMutableArray<NSString *> *parts = [NSMutableArray array];
+            for (int i = 3; i < argc; i++) {
+                [parts addObject:[NSString stringWithUTF8String:argv[i]]];
+            }
+            return CmdAddRule([NSString stringWithUTF8String:argv[2]],
+                              [parts componentsJoinedByString:@" "]);
         } else if ([cmd isEqualToString:@"reset-stats"]) {
             return CmdResetStats();
         } else if ([cmd isEqualToString:@"dryrun"]) {

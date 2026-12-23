@@ -1,6 +1,9 @@
 "MASTER_FOOTER" = "静默拦截命中通知，保留未读。";
-"RULES_FOOTER" = "白名单优先放行；规则用 /正则/ 包裹即启用正则；Class 0 闪信弹窗将直接屏蔽，不受白名单影响。";
-"BLOCK_CLASS0_TITLE" = "屏蔽 Class 0 闪信";
+"RULES_FOOTER" = "白名单优先放行；规则用 /正则/ 包裹即启用正则。Class 0 闪信默认按规则拦截（如添加「注意接听」屏蔽来电名片），避免漏掉紧急通知；也可切换为屏蔽全部。";
+"CLASS0_TITLE" = "Class 0 闪信";
+"CLASS0_MODE_OFF" = "关闭";
+"CLASS0_MODE_RULES" = "按规则拦截";
+"CLASS0_MODE_ALL" = "屏蔽全部";
 "ABOUT_TITLE" = "关于";
 "ABOUT_MESSAGE_FORMAT" = "版本：%@\n作者：%@\n许可协议：%@\nGitHub：%@";
 "ABOUT_OPEN_GITHUB" = "打开 GitHub";

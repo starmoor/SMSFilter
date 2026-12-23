@@ -1,12 +1,12 @@
 #import "STOConfig.h"
 #import <os/lock.h>
 
-NSString *const kSTOPrefsDomain            = @"com.starmoor.smsfilter";
-NSString *const kSTOPrefsKeyEnabled        = @"enabled";
-NSString *const kSTOPrefsKeyBlockClass0SMS = @"blockClass0SMS";
-NSString *const kSTOPrefsKeyKeywords       = @"keywords";
-NSString *const kSTOPrefsKeySenderRules    = @"senderRules";
-NSString *const kSTOPrefsKeyAllowKeywords  = @"allowKeywords";
+NSString *const kSTOPrefsDomain           = @"com.starmoor.smsfilter";
+NSString *const kSTOPrefsKeyEnabled       = @"enabled";
+NSString *const kSTOPrefsKeyClass0Mode    = @"class0Mode";
+NSString *const kSTOPrefsKeyKeywords      = @"keywords";
+NSString *const kSTOPrefsKeySenderRules   = @"senderRules";
+NSString *const kSTOPrefsKeyAllowKeywords = @"allowKeywords";
 
 NSString *const kSTOSpecifierKeyListType  = @"stoListType";
 
@@ -88,7 +88,7 @@ static void STOMigrateLegacyDomains(void) {
 @implementation STOConfig {
     os_unfair_lock _lock;
     BOOL _enabled;
-    BOOL _blockClass0SMS;
+    STOClass0FilterMode _class0Mode;
     NSArray<NSString *> *_keywords;
     NSArray<NSString *> *_senderRules;
     NSArray<NSString *> *_allowKeywords;
@@ -108,14 +108,14 @@ static void STOMigrateLegacyDomains(void) {
 - (instancetype)init {
     self = [super init];
     if (self) {
-        _lock           = OS_UNFAIR_LOCK_INIT;
-        _enabled        = YES;
-        _blockClass0SMS = YES;
-        _keywords       = @[];
-        _senderRules    = @[];
-        _allowKeywords  = @[];
-        _engine         = [[STOMatchEngine alloc] initWithKeywords:@[] senderRules:@[] allowKeywords:@[]];
-        _logStore       = [[STOLogStore alloc] initWithDomain:kSTOLogsDomain];
+        _lock          = OS_UNFAIR_LOCK_INIT;
+        _enabled       = YES;
+        _class0Mode    = STOClass0FilterModeMatchRules;
+        _keywords      = @[];
+        _senderRules   = @[];
+        _allowKeywords = @[];
+        _engine        = [[STOMatchEngine alloc] initWithKeywords:@[] senderRules:@[] allowKeywords:@[]];
+        _logStore      = [[STOLogStore alloc] initWithDomain:kSTOLogsDomain];
         STOMigrateLegacyDomains();
         [self reloadConfig];
     }
@@ -189,8 +189,16 @@ static void STOMigrateLegacyDomains(void) {
     id enVal = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyEnabled);
     BOOL enabled = [enVal respondsToSelector:@selector(boolValue)] ? [enVal boolValue] : YES;
 
-    id c0Val = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyBlockClass0SMS);
-    BOOL blockClass0SMS = [c0Val respondsToSelector:@selector(boolValue)] ? [c0Val boolValue] : YES;
+    STOClass0FilterMode class0Mode = STOClass0FilterModeMatchRules;
+    id modeVal = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyClass0Mode);
+    if ([modeVal respondsToSelector:@selector(integerValue)]) {
+        class0Mode = [STOClass0Filter normalizedMode:[modeVal integerValue]];
+    } else {
+        id legacyBool = STOPrefsCopyValue(kSTOPrefsDomain, @"blockClass0SMS");
+        if ([legacyBool respondsToSelector:@selector(boolValue)]) {
+            class0Mode = [legacyBool boolValue] ? STOClass0FilterModeMatchRules : STOClass0FilterModeOff;
+        }
+    }
 
     id kwVal = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyKeywords);
     NSArray<NSString *> *keywords = [kwVal isKindOfClass:[NSArray class]]
@@ -212,12 +220,12 @@ static void STOMigrateLegacyDomains(void) {
                                                         allowKeywords:allowKeywords];
 
     os_unfair_lock_lock(&_lock);
-    _enabled        = enabled;
-    _blockClass0SMS = blockClass0SMS;
-    _keywords       = keywords;
-    _senderRules    = senderRules;
-    _allowKeywords  = allowKeywords;
-    _engine         = engine;
+    _enabled       = enabled;
+    _class0Mode    = class0Mode;
+    _keywords      = keywords;
+    _senderRules   = senderRules;
+    _allowKeywords = allowKeywords;
+    _engine        = engine;
     os_unfair_lock_unlock(&_lock);
 }
 
@@ -244,7 +252,7 @@ static void STOMigrateLegacyDomains(void) {
     os_unfair_lock_lock(&_lock);
     BOOL changed = mutation();
     BOOL enabled = _enabled;
-    BOOL blockClass0SMS = _blockClass0SMS;
+    STOClass0FilterMode class0Mode = _class0Mode;
     NSArray<NSString *> *keywords      = _keywords;
     NSArray<NSString *> *senderRules   = _senderRules;
     NSArray<NSString *> *allowKeywords = _allowKeywords;
@@ -253,7 +261,7 @@ static void STOMigrateLegacyDomains(void) {
     if (!changed) return;
 
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyEnabled, @(enabled));
-    STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyBlockClass0SMS, @(blockClass0SMS));
+    STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyClass0Mode, @(class0Mode));
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyKeywords, keywords ?: @[]);
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeySenderRules, senderRules ?: @[]);
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyAllowKeywords, allowKeywords ?: @[]);
@@ -270,9 +278,9 @@ static void STOMigrateLegacyDomains(void) {
     return val;
 }
 
-- (BOOL)blockClass0SMS {
+- (STOClass0FilterMode)class0Mode {
     os_unfair_lock_lock(&_lock);
-    BOOL val = _blockClass0SMS;
+    STOClass0FilterMode val = _class0Mode;
     os_unfair_lock_unlock(&_lock);
     return val;
 }
@@ -303,9 +311,10 @@ static void STOMigrateLegacyDomains(void) {
     }];
 }
 
-- (void)setBlockClass0SMS:(BOOL)blockClass0SMS {
+- (void)setClass0Mode:(STOClass0FilterMode)class0Mode {
+    STOClass0FilterMode normalized = [STOClass0Filter normalizedMode:class0Mode];
     [self mutateConfig:^BOOL {
-        self->_blockClass0SMS = blockClass0SMS;
+        self->_class0Mode = normalized;
         return YES;
     }];
 }
@@ -438,6 +447,21 @@ static void STOMigrateLegacyDomains(void) {
                               subtitle:subtitle
                                message:message
                               threadID:threadID];
+}
+
+- (STOMatchResult *)evaluateClass0WithSender:(nullable NSString *)sender
+                                        body:(nullable NSString *)body {
+    os_unfair_lock_lock(&_lock);
+    BOOL enabled = _enabled;
+    STOClass0FilterMode mode = _class0Mode;
+    STOMatchEngine *engine = _engine;
+    os_unfair_lock_unlock(&_lock);
+
+    return [STOClass0Filter evaluateWithEnabled:enabled
+                                     class0Mode:mode
+                                         sender:sender
+                                           body:body
+                                    matchEngine:engine];
 }
 
 - (nullable NSString *)matchedRuleForSender:(nullable NSString *)sender

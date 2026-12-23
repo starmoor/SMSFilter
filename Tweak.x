@@ -124,6 +124,7 @@ static void STODumpRuntimeState(void) {
     NSDictionary *lastDecision    = gLastDecision;
     os_unfair_lock_unlock(&gStatsLock);
 
+    NSString *class0ModeName = [STOClass0Filter nameForMode:config.class0Mode];
     NSMutableDictionary<NSString *, id> *snapshot = [NSMutableDictionary dictionaryWithCapacity:15];
     snapshot[@"pid"]                         = @(getpid());
     snapshot[@"startedAt"]                   = @(startedAt);
@@ -131,7 +132,7 @@ static void STODumpRuntimeState(void) {
     snapshot[@"bbServerCaptured"]            = @(bbCaptured);
     snapshot[@"remoteAlertServerCaptured"]   = @(remoteAlertCaptured);
     snapshot[@"enabled"]                     = @(config.isEnabled);
-    snapshot[@"blockClass0SMS"]              = @(config.blockClass0SMS);
+    snapshot[@"class0Mode"]                  = class0ModeName;
     snapshot[@"keywordCount"]                = @(config.keywords.count);
     snapshot[@"senderRuleCount"]             = @(config.senderRules.count);
     snapshot[@"allowRuleCount"]              = @(config.allowKeywords.count);
@@ -147,12 +148,12 @@ static void STODumpRuntimeState(void) {
     [STOConfig writeDiagnosticSnapshot:[snapshot copy]];
 
     if (gLog) {
-        os_log_info(gLog, "[SMSFilter] State snapshot pid=%d bbServer=%d remoteAlertServer=%d enabled=%d blockClass0=%d rules=%lu/%lu/%lu blocked=%lu class0Blocked=%lu allowed=%lu unmatched=%lu",
+        os_log_info(gLog, "[SMSFilter] State snapshot pid=%d bbServer=%d remoteAlertServer=%d enabled=%d class0Mode=%{public}@ rules=%lu/%lu/%lu blocked=%lu class0Blocked=%lu allowed=%lu unmatched=%lu",
                     getpid(),
                     bbCaptured,
                     remoteAlertCaptured,
                     config.isEnabled,
-                    config.blockClass0SMS,
+                    class0ModeName,
                     (unsigned long)config.keywords.count,
                     (unsigned long)config.senderRules.count,
                     (unsigned long)config.allowKeywords.count,
@@ -181,27 +182,37 @@ static void STOResetRuntimeStats(void) {
 
 static BOOL STOShouldBlockClass0SMS(SBSRemoteAlertDefinition *definition,
                                     SBSRemoteAlertConfigurationContext *configContext,
-                                    NSString *dedupID) {
+                                    NSString *dedupID,
+                                    BOOL requireBlockAll) {
     if (![STOClass0Filter isClass0Definition:definition]) {
         return NO;
     }
 
     STOConfig *config = [STOConfig shared];
-    STOMatchResult *result = [STOClass0Filter evaluateWithEnabled:config.isEnabled
-                                                   blockClass0SMS:config.blockClass0SMS];
+    if (requireBlockAll && config.class0Mode != STOClass0FilterModeBlockAll) {
+        return NO;
+    }
+
+    NSString *rawSender = nil;
+    NSString *rawBody = nil;
+    [STOClass0Filter extractSender:&rawSender body:&rawBody fromConfigurationContext:configContext];
+
+    STOMatchResult *result = [config evaluateClass0WithSender:rawSender body:rawBody];
     STORecordDecision(result, YES);
 
     if (!result.isBlocked) {
         if (gLog) {
-            os_log_info(gLog, "[SMSFilter] Passed Class 0 SMS: enabled=%d blockClass0=%d",
-                        config.isEnabled, config.blockClass0SMS);
+            os_log_info(gLog, "[SMSFilter] Passed Class 0 SMS: enabled=%d mode=%{public}@ action=%{public}@",
+                        config.isEnabled,
+                        [STOClass0Filter nameForMode:config.class0Mode],
+                        [STOMatchResult nameForAction:result.action]);
         }
         return NO;
     }
 
-    NSString *sender = nil;
-    NSString *body = nil;
-    [STOClass0Filter extractSender:&sender body:&body fromConfigurationContext:configContext];
+    NSString *sender  = STOFirstNonEmpty(rawSender, nil, kSTOClass0FallbackSender);
+    NSString *body    = STOFirstNonEmpty(rawBody, nil, kSTOClass0FallbackBody);
+    NSString *matched = STOFirstNonEmpty(result.matchedRule, nil, kSTOClass0MatchedRule);
 
     // Give each Class 0 event a distinct ID unless tied to a specific overlay session,
     // so back-to-back Class 0 messages with fallback text aren't dropped by 5s content dedup.
@@ -211,12 +222,12 @@ static BOOL STOShouldBlockClass0SMS(SBSRemoteAlertDefinition *definition,
 
     [config appendLogWithSender:sender
                            body:body
-                 matchedKeyword:kSTOClass0MatchedRule
+                 matchedKeyword:matched
                        threadID:nil
                      bulletinID:logBulletinID];
 
     if (gLog) {
-        os_log_info(gLog, "[SMSFilter] Blocked Class 0 SMS sender=%{private}@", sender);
+        os_log_info(gLog, "[SMSFilter] Blocked Class 0 SMS matched=%{public}@ sender=%{private}@", matched, sender);
     }
     return YES;
 }
@@ -322,14 +333,31 @@ static void STORunClass0SelfTest(void) {
     STOConfig *config = [STOConfig shared];
     [config reloadConfig];
 
-    // Debug isolation: never invoke the real SBRemoteAlertHandleServer path when blocking is off,
-    // otherwise the simulated definition would fall through to %orig.
-    if (!config.isEnabled || !config.blockClass0SMS) {
+    // Debug isolation: never invoke the real SBRemoteAlertHandleServer path when the test payload
+    // would not be intercepted, otherwise the simulated definition would fall through to %orig.
+    if (!config.isEnabled || config.class0Mode == STOClass0FilterModeOff) {
         if (gLog) {
-            os_log_info(gLog, "[SMSFilter] Class 0 self-test skipped: enabled=%d blockClass0=%d",
-                        config.isEnabled, config.blockClass0SMS);
+            os_log_info(gLog, "[SMSFilter] Class 0 self-test skipped: enabled=%d class0Mode=%{public}@",
+                        config.isEnabled, [STOClass0Filter nameForMode:config.class0Mode]);
         }
         return;
+    }
+
+    NSString *testSender = @"Class 0 闪信（模拟测试）";
+    NSString *testBody = @"【模拟测试】Class 0 闪信屏蔽自测。";
+    if (config.class0Mode == STOClass0FilterModeMatchRules) {
+        NSString *plainKeyword = [STOMatchEngine firstPlainRuleInRules:config.keywords];
+        NSString *plainSender  = plainKeyword ? nil : [STOMatchEngine firstPlainRuleInRules:config.senderRules];
+        if (!plainKeyword && !plainSender) {
+            if (gLog) os_log_info(gLog, "[SMSFilter] Class 0 self-test skipped: no plain rule for rules mode");
+            return;
+        }
+        if (plainKeyword) {
+            testBody = [NSString stringWithFormat:@"【模拟测试】命中「%@」的 Class 0 闪信。", plainKeyword];
+        } else {
+            testSender = [NSString stringWithFormat:@"%@0000", plainSender];
+            testBody = @"【模拟测试】命中发件人规则的 Class 0 闪信。";
+        }
     }
 
     SBRemoteAlertHandleServer *server = gRemoteAlertServer;
@@ -349,8 +377,8 @@ static void STORunClass0SelfTest(void) {
                                                   viewControllerClassName:kSTOSTKClass0SMSVCClassName];
     SBSRemoteAlertConfigurationContext *ctx = [[ctxClass alloc] init];
     ctx.userInfo = @{
-        @"Class0SMSAddress": @"Class 0 闪信（模拟测试）",
-        @"Class0SMSBody":    @"【模拟测试】Class 0 闪信屏蔽自测。",
+        @"Class0SMSAddress": testSender,
+        @"Class0SMSBody":    testBody,
     };
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -368,9 +396,9 @@ static void STODarwinCallback(CFNotificationCenterRef center,
         STOConfig *config = [STOConfig shared];
         [config reloadConfig];
         if (gLog) {
-            os_log_info(gLog, "[SMSFilter] Reloaded config: enabled=%d blockClass0=%d keywords=%lu senders=%lu allow=%lu",
+            os_log_info(gLog, "[SMSFilter] Reloaded config: enabled=%d class0Mode=%{public}@ keywords=%lu senders=%lu allow=%lu",
                         config.isEnabled,
-                        config.blockClass0SMS,
+                        [STOClass0Filter nameForMode:config.class0Mode],
                         (unsigned long)config.keywords.count,
                         (unsigned long)config.senderRules.count,
                         (unsigned long)config.allowKeywords.count);
@@ -439,7 +467,7 @@ dataProviderManager:(id)dpm
 - (id)createRemoteAlertHandleContextWithDefinition:(SBSRemoteAlertDefinition *)definition
                               configurationContext:(SBSRemoteAlertConfigurationContext *)configurationContext {
     if (!gRemoteAlertServer) gRemoteAlertServer = self;
-    if (STOShouldBlockClass0SMS(definition, configurationContext, nil)) {
+    if (STOShouldBlockClass0SMS(definition, configurationContext, nil, NO)) {
         return nil;
     }
     return %orig;
@@ -452,7 +480,7 @@ dataProviderManager:(id)dpm
     // Only intercept creation requests; read-only lookups (allowsCreation == NO) pass through untouched.
     if ([allowsCreationValue respondsToSelector:@selector(boolValue)] &&
         [allowsCreationValue boolValue] &&
-        STOShouldBlockClass0SMS(definition, configurationContext, nil)) {
+        STOShouldBlockClass0SMS(definition, configurationContext, nil, NO)) {
         return @[];
     }
     return %orig;
@@ -466,7 +494,8 @@ dataProviderManager:(id)dpm
     if ([self respondsToSelector:@selector(definition)]) {
         NSString *sid = [self respondsToSelector:@selector(sessionID)] ? self.sessionID : nil;
         NSString *dedupID = sid.length > 0 ? [NSString stringWithFormat:@"class0-session-%@", sid] : nil;
-        if (STOShouldBlockClass0SMS(self.definition, nil, dedupID)) {
+        // Session activation has no BSAction payload; only act as a BlockAll fallback so rules mode fails open.
+        if (STOShouldBlockClass0SMS(self.definition, nil, dedupID, YES)) {
             if ([self respondsToSelector:@selector(invalidate)]) {
                 [self invalidate];
             }
@@ -496,10 +525,10 @@ dataProviderManager:(id)dpm
 
     STODumpRuntimeState();
 
-    os_log_info(gLog, "[SMSFilter] Initialized (pid=%d, enabled=%d, blockClass0=%d, keywords=%lu, senders=%lu, allow=%lu)",
+    os_log_info(gLog, "[SMSFilter] Initialized (pid=%d, enabled=%d, class0Mode=%{public}@, keywords=%lu, senders=%lu, allow=%lu)",
                 getpid(),
                 config.isEnabled,
-                config.blockClass0SMS,
+                [STOClass0Filter nameForMode:config.class0Mode],
                 (unsigned long)config.keywords.count,
                 (unsigned long)config.senderRules.count,
                 (unsigned long)config.allowKeywords.count);

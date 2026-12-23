@@ -1,13 +1,14 @@
 #import <Foundation/Foundation.h>
 #import "STOMatchEngine.h"
 #import "STOLogStore.h"
+#import "STOClass0Filter.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
 // Storage domains & keys
 extern NSString *const kSTOPrefsDomain;
 extern NSString *const kSTOPrefsKeyEnabled;
-extern NSString *const kSTOPrefsKeyBlockClass0SMS;
+extern NSString *const kSTOPrefsKeyClass0Mode;
 extern NSString *const kSTOPrefsKeyKeywords;
 extern NSString *const kSTOPrefsKeySenderRules;
 extern NSString *const kSTOPrefsKeyAllowKeywords;
@@ -38,7 +39,7 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
 
 // Thread-safe config snapshot accessors
 @property (nonatomic, readonly, getter=isEnabled) BOOL enabled;
-@property (nonatomic, readonly) BOOL blockClass0SMS;
+@property (nonatomic, readonly) STOClass0FilterMode class0Mode;
 @property (nonatomic, readonly) NSArray<NSString *> *keywords;
 @property (nonatomic, readonly) NSArray<NSString *> *senderRules;
 @property (nonatomic, readonly) NSArray<NSString *> *allowKeywords;
@@ -49,7 +50,7 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
 
 // Config mutations (persisted via cfprefsd XPC + Darwin broadcast)
 - (void)setEnabled:(BOOL)enabled;
-- (void)setBlockClass0SMS:(BOOL)blockClass0SMS;
+- (void)setClass0Mode:(STOClass0FilterMode)class0Mode;
 - (NSArray<NSString *> *)rulesForList:(STORuleListType)listType;
 - (BOOL)addRule:(NSString *)rule toList:(STORuleListType)listType error:(NSError * _Nullable * _Nullable)error;
 - (NSInteger)addRulesFromText:(NSString *)multilineText
@@ -68,6 +69,8 @@ typedef NS_ENUM(NSInteger, STORuleListType) {
                           subtitle:(nullable NSString *)subtitle
                            message:(nullable NSString *)message
                           threadID:(nullable NSString *)threadID;
+- (STOMatchResult *)evaluateClass0WithSender:(nullable NSString *)sender
+                                        body:(nullable NSString *)body;
 - (nullable NSString *)matchedRuleForSender:(nullable NSString *)sender
                                    subtitle:(nullable NSString *)subtitle
                                     message:(nullable NSString *)message

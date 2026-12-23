@@ -18,7 +18,8 @@ SMSFilterPrefs_FILES = \
 	STOLogsController.m \
 	../Common/STOConfig.m \
 	../Common/STOMatchEngine.m \
-	../Common/STOLogStore.m
+	../Common/STOLogStore.m \
+	../Common/STOClass0Filter.m
 
 SMSFilterPrefs_FRAMEWORKS = Foundation UIKit
 SMSFilterPrefs_PRIVATE_FRAMEWORKS = Preferences

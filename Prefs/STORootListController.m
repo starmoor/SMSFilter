@@ -98,11 +98,23 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
                         identifier:@"allowKeywords"
                             getter:@selector(readAllowSummary:)
                           listType:STORuleListTypeAllow],
-            [PSSpecifier sto_switchWithName:STOLocalizedString(@"BLOCK_CLASS0_TITLE")
-                                 identifier:@"blockClass0SMS"
-                                     target:self
-                                        get:@selector(readBlockClass0Value:)
-                                        set:@selector(setBlockClass0Value:specifier:)],
+            ({
+                PSSpecifier *class0Spec = [PSSpecifier preferenceSpecifierNamed:STOLocalizedString(@"CLASS0_TITLE")
+                                                                         target:self
+                                                                            set:@selector(setClass0ModeValue:specifier:)
+                                                                            get:@selector(readClass0ModeValue:)
+                                                                         detail:NSClassFromString(@"PSListItemsController")
+                                                                           cell:PSLinkListCell
+                                                                           edit:Nil];
+                class0Spec.identifier = @"class0Mode";
+                [class0Spec setValues:@[@(STOClass0FilterModeOff), @(STOClass0FilterModeMatchRules), @(STOClass0FilterModeBlockAll)]
+                               titles:@[
+                                   STOLocalizedString(@"CLASS0_MODE_OFF"),
+                                   STOLocalizedString(@"CLASS0_MODE_RULES"),
+                                   STOLocalizedString(@"CLASS0_MODE_ALL"),
+                               ]];
+                class0Spec;
+            }),
 
             [PSSpecifier sto_groupWithName:@"记录与诊断" footer:@"发送模拟短信以验证拦截与记录。"],
             [PSSpecifier sto_linkWithName:@"拦截记录"
@@ -143,12 +155,12 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
     [[STOConfig shared] setEnabled:[value boolValue]];
 }
 
-- (id)readBlockClass0Value:(PSSpecifier *)specifier {
-    return @([STOConfig shared].blockClass0SMS);
+- (id)readClass0ModeValue:(PSSpecifier *)specifier {
+    return @([STOConfig shared].class0Mode);
 }
 
-- (void)setBlockClass0Value:(id)value specifier:(PSSpecifier *)specifier {
-    [[STOConfig shared] setBlockClass0SMS:[value boolValue]];
+- (void)setClass0ModeValue:(id)value specifier:(PSSpecifier *)specifier {
+    [[STOConfig shared] setClass0Mode:[value integerValue]];
 }
 
 - (id)readKeywordsSummary:(PSSpecifier *)specifier {

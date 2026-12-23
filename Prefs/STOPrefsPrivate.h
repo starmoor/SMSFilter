@@ -37,6 +37,7 @@ typedef NS_ENUM(NSInteger, PSCellType) {
                                     edit:(Class)edit;
 - (void)setProperty:(id)value forKey:(NSString *)key;
 - (id)propertyForKey:(NSString *)key;
+- (void)setValues:(NSArray *)values titles:(NSArray *)titles;
 @end
 
 @interface PSViewController : UIViewController

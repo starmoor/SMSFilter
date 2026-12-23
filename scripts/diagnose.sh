@@ -39,12 +39,24 @@ case "$CMD" in
         ;;
     set)
         if [[ $# -lt 3 ]]; then
-            echo "Usage: $0 set <enabled|blockClass0SMS> <on|off>" >&2
+            echo "Usage: $0 set <enabled|class0Mode> <on|off|rules|all>" >&2
             exit 2
         fi
         Q_KEY="${(q)2}"
         Q_VAL="${(q)3}"
         python3 "$SSH_TOOL" exec "smsfilterctl set ${Q_KEY} ${Q_VAL}"
+        ;;
+    add-rule)
+        if [[ $# -lt 3 ]]; then
+            echo "Usage: $0 add-rule <keywords|senders|allow> <rule>" >&2
+            exit 2
+        fi
+        LIST_NAME="$2"
+        shift 2
+        RULE="$*"
+        Q_LIST="${(q)LIST_NAME}"
+        Q_RULE="${(q)RULE}"
+        python3 "$SSH_TOOL" exec "smsfilterctl add-rule ${Q_LIST} ${Q_RULE}"
         ;;
     reset-stats)
         echo "==> Resetting SpringBoard runtime stats (smsfilterctl reset-stats)"
@@ -64,7 +76,7 @@ case "$CMD" in
         python3 "$SSH_TOOL" exec "smsfilterctl dryrun ${Q_SENDER} ${Q_BODY}"
         ;;
     *)
-        echo "Usage: $0 {status [limit]|selftest|selftest-class0|set <key> <on|off>|reset-stats|dryrun <sender> <body>}" >&2
+        echo "Usage: $0 {status [limit]|selftest|selftest-class0|set <key> <value>|add-rule <list> <rule>|reset-stats|dryrun <sender> <body>}" >&2
         exit 2
         ;;
 esac

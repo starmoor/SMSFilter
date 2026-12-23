@@ -347,6 +347,7 @@ static int CmdSimulateClass0(NSString *sender, NSString *body) {
         dispatch_semaphore_wait(dismissed, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)));
         [handle invalidate];
     }
+    BOOL dismissedByUser = (handle != nil && !matched && userDismissed);
     if ([action respondsToSelector:@selector(invalidate)]) {
         [action invalidate];
     }
@@ -357,7 +358,7 @@ static int CmdSimulateClass0(NSString *sender, NSString *body) {
         @"class0Mode":      [STOClass0Filter nameForMode:config.class0Mode],
         @"handleCreated":   @(handle != nil),
         @"intercepted":     @(matched != nil),
-        @"userDismissed":   @(userDismissed),
+        @"userDismissed":   @(dismissedByUser),
         @"runtimeSnapshot": FetchSnapshot(),
     }];
     if (matched) {

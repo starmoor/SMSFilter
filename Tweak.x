@@ -34,7 +34,42 @@
                 forDestinations:(unsigned long long)destinations;
 @end
 
-static NSString *const kMobileSMSSectionID = @"com.apple.MobileSMS";
+@interface SBSRemoteAlertDefinition : NSObject
+@property (nonatomic, readonly, copy) NSString *serviceName;
+@property (nonatomic, readonly, copy) NSString *viewControllerClassName;
+@end
+
+@interface SBSRemoteAlertConfigurationContext : NSObject
+@property (nonatomic, copy) NSSet *actions;
+@property (nonatomic, copy) NSDictionary *userInfo;
+@end
+
+@interface SBRemoteTransientOverlaySession : NSObject
+@property (nonatomic, readonly, copy) SBSRemoteAlertDefinition *definition;
+- (void)activateWithContext:(id)context;
+- (void)invalidate;
+@end
+
+@interface SBRemoteAlertHandleServer : NSObject
+- (id)createRemoteAlertHandleContextWithDefinition:(SBSRemoteAlertDefinition *)definition
+                              configurationContext:(SBSRemoteAlertConfigurationContext *)configurationContext;
+- (id)remoteAlertHandleContextsForDefinition:(SBSRemoteAlertDefinition *)definition
+                         allowsCreationValue:(NSNumber *)allowsCreationValue
+                        configurationContext:(SBSRemoteAlertConfigurationContext *)configurationContext;
+@end
+
+@interface STOClass0ActionProxy : NSObject
+- (id)sessionData;
+- (NSString *)address;
+- (NSString *)body;
+@end
+
+static NSString *const kMobileSMSSectionID      = @"com.apple.MobileSMS";
+static NSString *const kCTNotifyUIServiceName   = @"com.apple.CTNotifyUIService";
+static NSString *const kSTKClass0SMSVCClassName = @"STKClass0SMSViewController";
+static NSString *const kSTOClass0MatchedRule    = @"[Class 0]";
+static NSString *const kSTOClass0FallbackSender = @"Class 0 闪信";
+static NSString *const kSTOClass0FallbackBody   = @"已屏蔽 Class 0 闪信弹窗";
 // BBServer destination mask for the self-test bulletin; 14 works on iOS 17 (individual bit meanings unverified).
 static unsigned long long const kSelfTestDestinations = 14;
 static __weak BBServer *gBBServer = nil;
@@ -44,6 +79,7 @@ static os_log_t gLog = nil;
 static os_unfair_lock gStatsLock = OS_UNFAIR_LOCK_INIT;
 static NSTimeInterval gStartedAt = 0;
 static NSUInteger gBlockedCount = 0;
+static NSUInteger gClass0BlockedCount = 0;
 static NSUInteger gAllowedCount = 0;
 static NSUInteger gUnmatchedCount = 0;
 static NSUInteger gDisabledCount = 0;
@@ -81,27 +117,30 @@ static void STODumpRuntimeState(void) {
     BOOL bbCaptured = (gBBServer != nil);
 
     os_unfair_lock_lock(&gStatsLock);
-    NSTimeInterval startedAt   = gStartedAt;
-    NSUInteger blockedCount    = gBlockedCount;
-    NSUInteger allowedCount    = gAllowedCount;
-    NSUInteger unmatchedCount  = gUnmatchedCount;
-    NSUInteger disabledCount   = gDisabledCount;
-    NSDictionary *lastDecision = gLastDecision;
+    NSTimeInterval startedAt      = gStartedAt;
+    NSUInteger blockedCount       = gBlockedCount;
+    NSUInteger class0BlockedCount = gClass0BlockedCount;
+    NSUInteger allowedCount       = gAllowedCount;
+    NSUInteger unmatchedCount     = gUnmatchedCount;
+    NSUInteger disabledCount      = gDisabledCount;
+    NSDictionary *lastDecision    = gLastDecision;
     os_unfair_lock_unlock(&gStatsLock);
 
-    NSMutableDictionary<NSString *, id> *snapshot = [NSMutableDictionary dictionaryWithCapacity:12];
-    snapshot[@"pid"]              = @(getpid());
-    snapshot[@"startedAt"]        = @(startedAt);
-    snapshot[@"dumpedAt"]         = @([[NSDate date] timeIntervalSince1970]);
-    snapshot[@"bbServerCaptured"] = @(bbCaptured);
-    snapshot[@"enabled"]          = @(config.isEnabled);
-    snapshot[@"keywordCount"]     = @(config.keywords.count);
-    snapshot[@"senderRuleCount"]  = @(config.senderRules.count);
-    snapshot[@"allowRuleCount"]   = @(config.allowKeywords.count);
-    snapshot[@"blockedCount"]     = @(blockedCount);
-    snapshot[@"allowedCount"]     = @(allowedCount);
-    snapshot[@"unmatchedCount"]   = @(unmatchedCount);
-    snapshot[@"disabledCount"]    = @(disabledCount);
+    NSMutableDictionary<NSString *, id> *snapshot = [NSMutableDictionary dictionaryWithCapacity:14];
+    snapshot[@"pid"]                = @(getpid());
+    snapshot[@"startedAt"]          = @(startedAt);
+    snapshot[@"dumpedAt"]           = @([[NSDate date] timeIntervalSince1970]);
+    snapshot[@"bbServerCaptured"]   = @(bbCaptured);
+    snapshot[@"enabled"]            = @(config.isEnabled);
+    snapshot[@"blockClass0SMS"]     = @(config.blockClass0SMS);
+    snapshot[@"keywordCount"]       = @(config.keywords.count);
+    snapshot[@"senderRuleCount"]    = @(config.senderRules.count);
+    snapshot[@"allowRuleCount"]     = @(config.allowKeywords.count);
+    snapshot[@"blockedCount"]       = @(blockedCount);
+    snapshot[@"class0BlockedCount"] = @(class0BlockedCount);
+    snapshot[@"allowedCount"]       = @(allowedCount);
+    snapshot[@"unmatchedCount"]     = @(unmatchedCount);
+    snapshot[@"disabledCount"]      = @(disabledCount);
     if (lastDecision) {
         snapshot[@"lastDecision"] = lastDecision;
     }
@@ -109,17 +148,119 @@ static void STODumpRuntimeState(void) {
     [STOConfig writeDiagnosticSnapshot:[snapshot copy]];
 
     if (gLog) {
-        os_log_info(gLog, "[SMSFilter] State snapshot pid=%d bbServer=%d enabled=%d rules=%lu/%lu/%lu blocked=%lu allowed=%lu unmatched=%lu",
+        os_log_info(gLog, "[SMSFilter] State snapshot pid=%d bbServer=%d enabled=%d blockClass0=%d rules=%lu/%lu/%lu blocked=%lu class0Blocked=%lu allowed=%lu unmatched=%lu",
                     getpid(),
                     bbCaptured,
                     config.isEnabled,
+                    config.blockClass0SMS,
                     (unsigned long)config.keywords.count,
                     (unsigned long)config.senderRules.count,
                     (unsigned long)config.allowKeywords.count,
                     (unsigned long)blockedCount,
+                    (unsigned long)class0BlockedCount,
                     (unsigned long)allowedCount,
                     (unsigned long)unmatchedCount);
     }
+}
+
+static BOOL STOIsClass0SMSDefinition(SBSRemoteAlertDefinition *definition) {
+    if (!definition) return NO;
+    if (![definition respondsToSelector:@selector(serviceName)] ||
+        ![definition respondsToSelector:@selector(viewControllerClassName)]) {
+        return NO;
+    }
+    NSString *serviceName = definition.serviceName;
+    NSString *vcClassName = definition.viewControllerClassName;
+    return [serviceName isEqualToString:kCTNotifyUIServiceName] &&
+           [vcClassName isEqualToString:kSTKClass0SMSVCClassName];
+}
+
+static void STOExtractClass0Details(SBSRemoteAlertConfigurationContext *configContext,
+                                    NSString **outSender,
+                                    NSString **outBody) {
+    NSString *sender = nil;
+    NSString *body = nil;
+
+    if (configContext) {
+        if ([configContext respondsToSelector:@selector(actions)]) {
+            id actions = configContext.actions;
+            if ([actions isKindOfClass:[NSSet class]] || [actions isKindOfClass:[NSArray class]]) {
+                for (id action in actions) {
+                    if (![action respondsToSelector:@selector(sessionData)]) continue;
+                    id data = [(STOClass0ActionProxy *)action sessionData];
+                    if (!data) continue;
+                    if (!sender && [data respondsToSelector:@selector(address)]) {
+                        id val = [(STOClass0ActionProxy *)data address];
+                        if ([val isKindOfClass:[NSString class]] && ((NSString *)val).length > 0) {
+                            sender = val;
+                        }
+                    }
+                    if (!body && [data respondsToSelector:@selector(body)]) {
+                        id val = [(STOClass0ActionProxy *)data body];
+                        if ([val isKindOfClass:[NSString class]] && ((NSString *)val).length > 0) {
+                            body = val;
+                        }
+                    }
+                }
+            }
+        }
+        if ((!sender || !body) && [configContext respondsToSelector:@selector(userInfo)]) {
+            NSDictionary *info = configContext.userInfo;
+            if ([info isKindOfClass:[NSDictionary class]]) {
+                if (!sender && [info[@"Class0SMSAddress"] isKindOfClass:[NSString class]]) {
+                    sender = info[@"Class0SMSAddress"];
+                }
+                if (!body && [info[@"Class0SMSBody"] isKindOfClass:[NSString class]]) {
+                    body = info[@"Class0SMSBody"];
+                }
+            }
+        }
+    }
+
+    if (outSender) *outSender = sender.length > 0 ? sender : kSTOClass0FallbackSender;
+    if (outBody)   *outBody   = body.length > 0 ? body : kSTOClass0FallbackBody;
+}
+
+static BOOL STOShouldBlockClass0SMS(SBSRemoteAlertDefinition *definition,
+                                    SBSRemoteAlertConfigurationContext *configContext) {
+    if (!STOIsClass0SMSDefinition(definition)) {
+        return NO;
+    }
+
+    STOConfig *config = [STOConfig shared];
+    if (!config.isEnabled || !config.blockClass0SMS) {
+        if (gLog) {
+            os_log_info(gLog, "[SMSFilter] Passed Class 0 SMS: enabled=%d blockClass0=%d",
+                        config.isEnabled, config.blockClass0SMS);
+        }
+        return NO;
+    }
+
+    NSString *sender = nil;
+    NSString *body = nil;
+    STOExtractClass0Details(configContext, &sender, &body);
+
+    NSDictionary<NSString *, id> *decision = @{
+        @"timestamp":   @([[NSDate date] timeIntervalSince1970]),
+        @"action":      @"blocked",
+        @"matchedRule": kSTOClass0MatchedRule,
+    };
+    os_unfair_lock_lock(&gStatsLock);
+    gBlockedCount++;
+    gClass0BlockedCount++;
+    gLastDecision = decision;
+    os_unfair_lock_unlock(&gStatsLock);
+
+    [config appendLogWithSender:sender
+                           body:body
+                 matchedKeyword:kSTOClass0MatchedRule
+                       threadID:nil
+                     bulletinID:nil];
+
+    if (gLog) {
+        os_log_info(gLog, "[SMSFilter] Blocked Class 0 SMS sender=%{private}@", sender);
+    }
+    return YES;
 }
 
 static BOOL STOShouldSuppressBulletin(BBBulletin *bulletin, NSString *sectionIDOverride) {
@@ -229,8 +370,9 @@ static void STODarwinCallback(CFNotificationCenterRef center,
         STOConfig *config = [STOConfig shared];
         [config reloadConfig];
         if (gLog) {
-            os_log_info(gLog, "[SMSFilter] Reloaded config: enabled=%d keywords=%lu senders=%lu allow=%lu",
+            os_log_info(gLog, "[SMSFilter] Reloaded config: enabled=%d blockClass0=%d keywords=%lu senders=%lu allow=%lu",
                         config.isEnabled,
+                        config.blockClass0SMS,
                         (unsigned long)config.keywords.count,
                         (unsigned long)config.senderRules.count,
                         (unsigned long)config.allowKeywords.count);
@@ -284,6 +426,42 @@ dataProviderManager:(id)dpm
 
 %end
 
+%hook SBRemoteAlertHandleServer
+
+- (id)createRemoteAlertHandleContextWithDefinition:(SBSRemoteAlertDefinition *)definition
+                              configurationContext:(SBSRemoteAlertConfigurationContext *)configurationContext {
+    if (STOShouldBlockClass0SMS(definition, configurationContext)) {
+        return nil;
+    }
+    return %orig;
+}
+
+- (id)remoteAlertHandleContextsForDefinition:(SBSRemoteAlertDefinition *)definition
+                         allowsCreationValue:(NSNumber *)allowsCreationValue
+                        configurationContext:(SBSRemoteAlertConfigurationContext *)configurationContext {
+    if (STOShouldBlockClass0SMS(definition, configurationContext)) {
+        return @[];
+    }
+    return %orig;
+}
+
+%end
+
+%hook SBRemoteTransientOverlaySession
+
+- (void)activateWithContext:(id)context {
+    if ([self respondsToSelector:@selector(definition)] &&
+        STOShouldBlockClass0SMS(self.definition, nil)) {
+        if ([self respondsToSelector:@selector(invalidate)]) {
+            [self invalidate];
+        }
+        return;
+    }
+    %orig;
+}
+
+%end
+
 %ctor {
     gLog = os_log_create("com.starmoor.smsfilter", "SpringBoard");
     gStartedAt = [[NSDate date] timeIntervalSince1970];
@@ -304,9 +482,10 @@ dataProviderManager:(id)dpm
 
     STODumpRuntimeState();
 
-    os_log_info(gLog, "[SMSFilter] Initialized (pid=%d, enabled=%d, keywords=%lu, senders=%lu, allow=%lu)",
+    os_log_info(gLog, "[SMSFilter] Initialized (pid=%d, enabled=%d, blockClass0=%d, keywords=%lu, senders=%lu, allow=%lu)",
                 getpid(),
                 config.isEnabled,
+                config.blockClass0SMS,
                 (unsigned long)config.keywords.count,
                 (unsigned long)config.senderRules.count,
                 (unsigned long)config.allowKeywords.count);

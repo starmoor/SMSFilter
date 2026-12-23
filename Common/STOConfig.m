@@ -1,11 +1,12 @@
 #import "STOConfig.h"
 #import <os/lock.h>
 
-NSString *const kSTOPrefsDomain           = @"com.starmoor.smsfilter";
-NSString *const kSTOPrefsKeyEnabled       = @"enabled";
-NSString *const kSTOPrefsKeyKeywords      = @"keywords";
-NSString *const kSTOPrefsKeySenderRules   = @"senderRules";
-NSString *const kSTOPrefsKeyAllowKeywords = @"allowKeywords";
+NSString *const kSTOPrefsDomain            = @"com.starmoor.smsfilter";
+NSString *const kSTOPrefsKeyEnabled        = @"enabled";
+NSString *const kSTOPrefsKeyBlockClass0SMS = @"blockClass0SMS";
+NSString *const kSTOPrefsKeyKeywords       = @"keywords";
+NSString *const kSTOPrefsKeySenderRules    = @"senderRules";
+NSString *const kSTOPrefsKeyAllowKeywords  = @"allowKeywords";
 
 NSString *const kSTOSpecifierKeyListType  = @"stoListType";
 
@@ -85,6 +86,7 @@ static void STOMigrateLegacyDomains(void) {
 @implementation STOConfig {
     os_unfair_lock _lock;
     BOOL _enabled;
+    BOOL _blockClass0SMS;
     NSArray<NSString *> *_keywords;
     NSArray<NSString *> *_senderRules;
     NSArray<NSString *> *_allowKeywords;
@@ -104,13 +106,14 @@ static void STOMigrateLegacyDomains(void) {
 - (instancetype)init {
     self = [super init];
     if (self) {
-        _lock          = OS_UNFAIR_LOCK_INIT;
-        _enabled       = YES;
-        _keywords      = @[];
-        _senderRules   = @[];
-        _allowKeywords = @[];
-        _engine        = [[STOMatchEngine alloc] initWithKeywords:@[] senderRules:@[] allowKeywords:@[]];
-        _logStore      = [[STOLogStore alloc] initWithDomain:kSTOLogsDomain];
+        _lock           = OS_UNFAIR_LOCK_INIT;
+        _enabled        = YES;
+        _blockClass0SMS = YES;
+        _keywords       = @[];
+        _senderRules    = @[];
+        _allowKeywords  = @[];
+        _engine         = [[STOMatchEngine alloc] initWithKeywords:@[] senderRules:@[] allowKeywords:@[]];
+        _logStore       = [[STOLogStore alloc] initWithDomain:kSTOLogsDomain];
         STOMigrateLegacyDomains();
         [self reloadConfig];
     }
@@ -184,6 +187,9 @@ static void STOMigrateLegacyDomains(void) {
     id enVal = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyEnabled);
     BOOL enabled = [enVal respondsToSelector:@selector(boolValue)] ? [enVal boolValue] : YES;
 
+    id c0Val = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyBlockClass0SMS);
+    BOOL blockClass0SMS = [c0Val respondsToSelector:@selector(boolValue)] ? [c0Val boolValue] : YES;
+
     id kwVal = STOPrefsCopyValue(kSTOPrefsDomain, kSTOPrefsKeyKeywords);
     NSArray<NSString *> *keywords = [kwVal isKindOfClass:[NSArray class]]
         ? [STOMatchEngine sanitizedRules:kwVal]
@@ -204,11 +210,12 @@ static void STOMigrateLegacyDomains(void) {
                                                         allowKeywords:allowKeywords];
 
     os_unfair_lock_lock(&_lock);
-    _enabled       = enabled;
-    _keywords      = keywords;
-    _senderRules   = senderRules;
-    _allowKeywords = allowKeywords;
-    _engine        = engine;
+    _enabled        = enabled;
+    _blockClass0SMS = blockClass0SMS;
+    _keywords       = keywords;
+    _senderRules    = senderRules;
+    _allowKeywords  = allowKeywords;
+    _engine         = engine;
     os_unfair_lock_unlock(&_lock);
 }
 
@@ -235,6 +242,7 @@ static void STOMigrateLegacyDomains(void) {
     os_unfair_lock_lock(&_lock);
     BOOL changed = mutation();
     BOOL enabled = _enabled;
+    BOOL blockClass0SMS = _blockClass0SMS;
     NSArray<NSString *> *keywords      = _keywords;
     NSArray<NSString *> *senderRules   = _senderRules;
     NSArray<NSString *> *allowKeywords = _allowKeywords;
@@ -243,6 +251,7 @@ static void STOMigrateLegacyDomains(void) {
     if (!changed) return;
 
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyEnabled, @(enabled));
+    STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyBlockClass0SMS, @(blockClass0SMS));
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyKeywords, keywords ?: @[]);
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeySenderRules, senderRules ?: @[]);
     STOPrefsSetValue(kSTOPrefsDomain, kSTOPrefsKeyAllowKeywords, allowKeywords ?: @[]);
@@ -255,6 +264,13 @@ static void STOMigrateLegacyDomains(void) {
 - (BOOL)isEnabled {
     os_unfair_lock_lock(&_lock);
     BOOL val = _enabled;
+    os_unfair_lock_unlock(&_lock);
+    return val;
+}
+
+- (BOOL)blockClass0SMS {
+    os_unfair_lock_lock(&_lock);
+    BOOL val = _blockClass0SMS;
     os_unfair_lock_unlock(&_lock);
     return val;
 }
@@ -281,6 +297,13 @@ static void STOMigrateLegacyDomains(void) {
 - (void)setEnabled:(BOOL)enabled {
     [self mutateConfig:^BOOL {
         self->_enabled = enabled;
+        return YES;
+    }];
+}
+
+- (void)setBlockClass0SMS:(BOOL)blockClass0SMS {
+    [self mutateConfig:^BOOL {
+        self->_blockClass0SMS = blockClass0SMS;
         return YES;
     }];
 }

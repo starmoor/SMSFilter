@@ -33,6 +33,9 @@ SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键�
 | ObjC Hook | `BBServer` | `-publishBulletinRequest:destinations:` | 拦截短信 `BBBulletinRequest` |
 | ObjC Hook | `BBServer` | `-_publishBulletinRequest:forSectionID:forDestinations:` | 拦截带显式 `sectionID` 的内部发布入口 |
 | ObjC Hook | `BBServer` | `-publishBulletin:destinations:` | 拦截已构建的 `BBBulletin` |
+| ObjC Hook | `SBRemoteAlertHandleServer` | `-createRemoteAlertHandleContextWithDefinition:configurationContext:` | 拦截 `com.apple.CTNotifyUIService` / `STKClass0SMSViewController` 远程弹窗创建，屏蔽 Class 0 闪信 |
+| ObjC Hook | `SBRemoteAlertHandleServer` | `-remoteAlertHandleContextsForDefinition:allowsCreationValue:configurationContext:` | 同上，覆盖 lookup/create 路径 |
+| ObjC Hook | `SBRemoteTransientOverlaySession` | `-activateWithContext:` | 兜底拦截已创建的 Class 0 闪信会话并立即 `invalidate` |
 
 > 增删改 Hook 时必须同步更新本表，便于排查与其他 SpringBoard 通知类插件的冲突。
 
@@ -41,6 +44,7 @@ SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键�
 ### 持久化存储（全部通过 `cfprefsd` XPC，不直接写沙盒文件）
 - **配置域**：`com.starmoor.smsfilter`
   - `enabled` (`BOOL`)：总开关，默认 `YES`
+  - `blockClass0SMS` (`BOOL`)：屏蔽所有 Class 0 闪信弹窗开关，默认 `YES`（受总开关 `enabled` 约束）
   - `keywords` (`NSArray<NSString *>`)：正文/发件人拦截关键词或 `/正则/`
   - `senderRules` (`NSArray<NSString *>`)：发件人/号段前缀或 `/正则/`
   - `allowKeywords` (`NSArray<NSString *>`)：放行白名单（最高优先级）
@@ -48,7 +52,7 @@ SMSFilter 是一个 iOS SpringBoard 短信通知静默拦截插件：按关键�
   - `entries` (`NSArray<NSDictionary *>`)：拦截记录列表，倒序存储，上限 `200` 条
   - 单条字段：`id`、`timestamp`、`sender`、`body`、`matchedKeyword`、`bulletinID`（可选）、`threadID`（可选）
 - **诊断状态域**：`com.starmoor.smsfilter.state`
-  - `snapshot` (`NSDictionary`)：`SpringBoard` 启动及收到 `dumpState` 通知时写入，包含 `pid`、`startedAt`、`dumpedAt`、`bbServerCaptured`、`enabled`、三类规则数、进程生命周期内拦截/放行/未命中/关闭计数及 `lastDecision`（不含正文隐私）
+  - `snapshot` (`NSDictionary`)：`SpringBoard` 启动及收到 `dumpState` 通知时写入，包含 `pid`、`startedAt`、`dumpedAt`、`bbServerCaptured`、`enabled`、`blockClass0SMS`、三类规则数、进程生命周期内拦截/Class 0 拦截/放行/未命中/关闭计数及 `lastDecision`（不含正文隐私）
 - **历史迁移**：`STOConfig` 初始化时自动从旧域名 `com.nx.smsfilter` / `com.nx.smsfilter.logs` 迁移一次（含早期大写键 `Enabled`/`Keywords`），成功后清除旧域名。
 
 ### 跨进程通信（Darwin Notify Center）

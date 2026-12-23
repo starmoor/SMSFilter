@@ -78,12 +78,17 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
 - (NSArray *)specifiers {
     if (!_specifiers) {
         _specifiers = @[
-            [PSSpecifier sto_groupWithName:nil footer:@"静默拦截命中通知，保留未读。"],
+            [PSSpecifier sto_groupWithName:nil footer:@"静默拦截命中通知并保留未读；Class 0 闪信弹窗将直接屏蔽。"],
             [PSSpecifier sto_switchWithName:@"启用短信拦截"
                                  identifier:@"enabled"
                                      target:self
                                         get:@selector(readEnabledValue:)
                                         set:@selector(setEnabledValue:specifier:)],
+            [PSSpecifier sto_switchWithName:@"屏蔽 Class 0 闪信"
+                                 identifier:@"blockClass0SMS"
+                                     target:self
+                                        get:@selector(readBlockClass0Value:)
+                                        set:@selector(setBlockClass0Value:specifier:)],
 
             [PSSpecifier sto_groupWithName:@"规则" footer:@"白名单优先放行；规则用 /正则/ 包裹即启用正则。"],
             [self ruleLinkWithName:@"拦截关键词"
@@ -136,6 +141,14 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
 
 - (void)setEnabledValue:(id)value specifier:(PSSpecifier *)specifier {
     [[STOConfig shared] setEnabled:[value boolValue]];
+}
+
+- (id)readBlockClass0Value:(PSSpecifier *)specifier {
+    return @([STOConfig shared].blockClass0SMS);
+}
+
+- (void)setBlockClass0Value:(id)value specifier:(PSSpecifier *)specifier {
+    [[STOConfig shared] setBlockClass0SMS:[value boolValue]];
 }
 
 - (id)readKeywordsSummary:(PSSpecifier *)specifier {

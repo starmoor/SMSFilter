@@ -39,10 +39,11 @@ static int CmdStatus(NSInteger limit) {
     NSDictionary *output = @{
         @"runtimeSnapshot": snapshot,
         @"config": @{
-            @"enabled":       @(config.isEnabled),
-            @"keywords":      config.keywords,
-            @"senderRules":   config.senderRules,
-            @"allowKeywords": config.allowKeywords,
+            @"enabled":        @(config.isEnabled),
+            @"blockClass0SMS": @(config.blockClass0SMS),
+            @"keywords":       config.keywords,
+            @"senderRules":    config.senderRules,
+            @"allowKeywords":  config.allowKeywords,
         },
         @"logsTotal":  @(logs.count),
         @"recentLogs": recentLogs,

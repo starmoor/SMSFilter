@@ -1,4 +1,5 @@
-"MASTER_FOOTER" = "Silently suppresses matching alerts while keeping messages unread; blocks Class 0 flash SMS pop-ups.";
+"MASTER_FOOTER" = "Silently suppresses matching alerts while keeping messages unread.";
+"RULES_FOOTER" = "Allowlist takes priority; wrap rules in /regex/ to match by regex; Class 0 flash SMS pop-ups are blocked regardless of allowlist.";
 "BLOCK_CLASS0_TITLE" = "Block Class 0 Flash SMS";
 "ABOUT_TITLE" = "About";
 "ABOUT_MESSAGE_FORMAT" = "Version: %@\nAuthor: %@\nLicense: %@\nGitHub: %@";

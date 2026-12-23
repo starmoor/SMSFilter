@@ -84,13 +84,8 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
                                      target:self
                                         get:@selector(readEnabledValue:)
                                         set:@selector(setEnabledValue:specifier:)],
-            [PSSpecifier sto_switchWithName:STOLocalizedString(@"BLOCK_CLASS0_TITLE")
-                                 identifier:@"blockClass0SMS"
-                                     target:self
-                                        get:@selector(readBlockClass0Value:)
-                                        set:@selector(setBlockClass0Value:specifier:)],
 
-            [PSSpecifier sto_groupWithName:@"规则" footer:@"白名单优先放行；规则用 /正则/ 包裹即启用正则。"],
+            [PSSpecifier sto_groupWithName:@"规则" footer:STOLocalizedString(@"RULES_FOOTER")],
             [self ruleLinkWithName:@"拦截关键词"
                         identifier:@"keywords"
                             getter:@selector(readKeywordsSummary:)
@@ -103,6 +98,11 @@ static void STORootLogsChangedCB(CFNotificationCenterRef center,
                         identifier:@"allowKeywords"
                             getter:@selector(readAllowSummary:)
                           listType:STORuleListTypeAllow],
+            [PSSpecifier sto_switchWithName:STOLocalizedString(@"BLOCK_CLASS0_TITLE")
+                                 identifier:@"blockClass0SMS"
+                                     target:self
+                                        get:@selector(readBlockClass0Value:)
+                                        set:@selector(setBlockClass0Value:specifier:)],
 
             [PSSpecifier sto_groupWithName:@"记录与诊断" footer:@"发送模拟短信以验证拦截与记录。"],
             [PSSpecifier sto_linkWithName:@"拦截记录"

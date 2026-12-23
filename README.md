@@ -70,6 +70,7 @@ make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 smsfilterctl status [limit]                        # 运行态快照、当前配置与最近拦截记录
 smsfilterctl selftest                              # 模拟普通短信拦截并校验日志新增
 smsfilterctl selftest-class0                       # 模拟 Class 0 闪信拦截并校验日志新增
+smsfilterctl simulate-class0 10086 "测试闪信正文"  # 经真实 XPC 链路触发一次 Class 0 闪信（未命中则真机弹窗）
 smsfilterctl set enabled on                        # 切换总开关 (on/off)
 smsfilterctl set class0Mode rules                  # 设置闪信模式 (off/rules/all)
 smsfilterctl add-rule keywords "注意接听"          # 添加规则到 keywords/senders/allow

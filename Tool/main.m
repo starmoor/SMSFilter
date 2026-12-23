@@ -1,4 +1,6 @@
 #import <Foundation/Foundation.h>
+#import <dlfcn.h>
+#import <objc/runtime.h>
 #import "../Common/STOConfig.h"
 #import "../Common/STOClass0Filter.h"
 
@@ -7,6 +9,30 @@ static NSString *const kSMSFilterVersion = @"1.1.0";
 static NSString *const kSMSFilterAuthor  = @"starmoor";
 static NSString *const kSMSFilterLicense = @"MIT";
 static NSString *const kSMSFilterGitHub  = @"https://github.com/starmoor/SMSFilter";
+
+@interface STOSTKClass0SMSSessionData : NSObject
+- (instancetype)initWithBody:(NSString *)body address:(NSString *)address showsFromAddress:(BOOL)showsFromAddress;
+@end
+
+@interface STOSTKClass0SMSSessionAction : NSObject
+- (instancetype)initWithInputData:(id)data response:(void (^)(NSInteger response))response;
+- (id)_BSAction;
+- (void)invalidate;
+@end
+
+@interface STOSBSRemoteAlertDefinition : NSObject
+- (instancetype)initWithServiceName:(NSString *)serviceName viewControllerClassName:(NSString *)vcClassName;
+@end
+
+@interface STOSBSRemoteAlertConfigurationContext : NSObject
+@property (nonatomic, copy) NSSet *actions;
+@end
+
+@interface STOSBSRemoteAlertHandle : NSObject
++ (instancetype)newHandleWithDefinition:(id)definition configurationContext:(id)configurationContext;
+- (void)activateWithContext:(id)context;
+- (void)invalidate;
+@end
 
 static void PrintJSON(id obj) {
     NSError *err = nil;
@@ -256,6 +282,91 @@ static int CmdAddRule(NSString *listName, NSString *rule) {
     return 0;
 }
 
+static int CmdSimulateClass0(NSString *sender, NSString *body) {
+    dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY);
+    dlopen("/System/Library/PrivateFrameworks/SIMToolkitUI.framework/SIMToolkitUI", RTLD_LAZY);
+
+    Class dataClass   = objc_getClass("STKClass0SMSSessionData");
+    Class actionClass = objc_getClass("STKClass0SMSSessionAction");
+    Class defClass    = objc_getClass("SBSRemoteAlertDefinition");
+    Class ctxClass    = objc_getClass("SBSRemoteAlertConfigurationContext");
+    Class handleClass = objc_getClass("SBSRemoteAlertHandle");
+    if (!dataClass || !actionClass || !defClass || !ctxClass || !handleClass) {
+        PrintJSON(@{
+            @"status": @"ERROR",
+            @"reason": @"failed to load SpringBoardServices / SIMToolkitUI private classes",
+        });
+        return 1;
+    }
+
+    STOConfig *config = [STOConfig shared];
+    [config reloadConfig];
+    NSArray<STOLogEntry *> *before = [config loadLogs];
+    NSString *beforeID = before.firstObject.entryID ?: @"";
+
+    dispatch_semaphore_t dismissed = dispatch_semaphore_create(0);
+    __block BOOL userDismissed = NO;
+
+    id data = [[dataClass alloc] initWithBody:(body ?: @"")
+                                      address:(sender ?: @"")
+                             showsFromAddress:(sender.length > 0)];
+    id action = [[actionClass alloc] initWithInputData:data
+                                              response:^(NSInteger response) {
+        userDismissed = YES;
+        dispatch_semaphore_signal(dismissed);
+    }];
+    id bsAction = [action respondsToSelector:@selector(_BSAction)] ? [action _BSAction] : nil;
+
+    id def = [[defClass alloc] initWithServiceName:kSTOCTNotifyUIServiceName
+                           viewControllerClassName:kSTOSTKClass0SMSVCClassName];
+    STOSBSRemoteAlertConfigurationContext *ctx = [[ctxClass alloc] init];
+    if (bsAction) {
+        ctx.actions = [NSSet setWithObject:bsAction];
+    }
+
+    id handle = [handleClass newHandleWithDefinition:def configurationContext:ctx];
+    if (handle) {
+        [handle activateWithContext:nil];
+    }
+
+    STOLogEntry *matched = nil;
+    for (int i = 0; i < 6; i++) {
+        usleep(200000);
+        NSArray<STOLogEntry *> *after = [config loadLogs];
+        if (after.count > 0 &&
+            ![after.firstObject.entryID isEqualToString:beforeID] &&
+            [after.firstObject.matchedKeyword hasPrefix:kSTOClass0MatchedRule]) {
+            matched = after.firstObject;
+            break;
+        }
+    }
+
+    // If not intercepted and handle was created, keep the XPC connection alive briefly
+    // so the user can view/dismiss the real Class 0 popup on screen.
+    if (handle && !matched) {
+        dispatch_semaphore_wait(dismissed, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)));
+        [handle invalidate];
+    }
+    if ([action respondsToSelector:@selector(invalidate)]) {
+        [action invalidate];
+    }
+
+    NSMutableDictionary *out = [NSMutableDictionary dictionaryWithDictionary:@{
+        @"sender":          sender ?: @"",
+        @"body":            body ?: @"",
+        @"class0Mode":      [STOClass0Filter nameForMode:config.class0Mode],
+        @"handleCreated":   @(handle != nil),
+        @"intercepted":     @(matched != nil),
+        @"userDismissed":   @(userDismissed),
+        @"runtimeSnapshot": FetchSnapshot(),
+    }];
+    if (matched) {
+        out[@"entry"] = [matched toDictionary];
+    }
+    PrintJSON(out);
+    return 0;
+}
+
 static int CmdResetStats(void) {
     [STOConfig postDarwinNotification:kSTOResetStatsNotification];
     usleep(300000);
@@ -304,6 +415,7 @@ static void PrintUsage(void) {
             "  status [limit]                        Dump SpringBoard runtime snapshot, config, and recent logs (default 5)\n"
             "  selftest                              Trigger SpringBoard SMS self-test and verify intercept log\n"
             "  selftest-class0                       Trigger SpringBoard Class 0 SMS self-test and verify intercept log\n"
+            "  simulate-class0 <sender> <body>       Send a real XPC Class 0 alert request via SBSRemoteAlertHandle\n"
             "  set <enabled|class0Mode> <value>      Update enabled (on/off) or class0Mode (off/rules/all)\n"
             "  add-rule <keywords|senders|allow> <r> Add a rule to the specified rule list\n"
             "  reset-stats                           Reset SpringBoard in-memory decision counters\n"
@@ -325,6 +437,17 @@ int main(int argc, const char *argv[]) {
             return CmdSelfTest();
         } else if ([cmd isEqualToString:@"selftest-class0"]) {
             return CmdSelfTestClass0();
+        } else if ([cmd isEqualToString:@"simulate-class0"]) {
+            if (argc < 4) {
+                PrintUsage();
+                return 2;
+            }
+            NSString *sender = [NSString stringWithUTF8String:argv[2]];
+            NSMutableArray<NSString *> *parts = [NSMutableArray array];
+            for (int i = 3; i < argc; i++) {
+                [parts addObject:[NSString stringWithUTF8String:argv[i]]];
+            }
+            return CmdSimulateClass0(sender, [parts componentsJoinedByString:@" "]);
         } else if ([cmd isEqualToString:@"set"]) {
             if (argc < 4) {
                 PrintUsage();

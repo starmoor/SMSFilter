@@ -58,6 +58,18 @@ case "$CMD" in
         Q_RULE="${(q)RULE}"
         python3 "$SSH_TOOL" exec "smsfilterctl add-rule ${Q_LIST} ${Q_RULE}"
         ;;
+    simulate-class0)
+        if [[ $# -lt 3 ]]; then
+            echo "Usage: $0 simulate-class0 <sender> <body>" >&2
+            exit 2
+        fi
+        SENDER="$2"
+        shift 2
+        BODY="$*"
+        Q_SENDER="${(q)SENDER}"
+        Q_BODY="${(q)BODY}"
+        python3 "$SSH_TOOL" exec "smsfilterctl simulate-class0 ${Q_SENDER} ${Q_BODY}"
+        ;;
     reset-stats)
         echo "==> Resetting SpringBoard runtime stats (smsfilterctl reset-stats)"
         python3 "$SSH_TOOL" exec "smsfilterctl reset-stats"
@@ -76,7 +88,7 @@ case "$CMD" in
         python3 "$SSH_TOOL" exec "smsfilterctl dryrun ${Q_SENDER} ${Q_BODY}"
         ;;
     *)
-        echo "Usage: $0 {status [limit]|selftest|selftest-class0|set <key> <value>|add-rule <list> <rule>|reset-stats|dryrun <sender> <body>}" >&2
+        echo "Usage: $0 {status [limit]|selftest|selftest-class0|simulate-class0 <sender> <body>|set <key> <value>|add-rule <list> <rule>|reset-stats|dryrun <sender> <body>}" >&2
         exit 2
         ;;
 esac

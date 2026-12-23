@@ -10,5 +10,9 @@
 	<true/>
 	<key>com.apple.private.security.storage.AppDataContainers</key>
 	<true/>
+	<key>com.apple.springboard.activateRemoteAlert</key>
+	<true/>
+	<key>com.apple.springboard.remote-alert</key>
+	<true/>
 </dict>
 </plist>
